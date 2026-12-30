@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""perf: the launcher does not animate what it lists while it pours out of the bar (no Behavior runs during the
+opening and closing animation), and the desktop menu is a glass card, not an opaque one."""
+import os
+import re
+
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+qml = os.path.join(root, "quickshell", "rice-desktop") + "/"
+
+
+def read(f):
+    return open(qml + f).read()
+
+
+n = 0
+
+
+def ok(good, what):
+    global n
+    n += 1
+    print("%s %d - %s" % ("ok" if good else "not ok", n, what))
+    if not good:
+        raise SystemExit(1)
+
+
+m3 = read("LauncherM3.qml")
+# every Behavior in the launcher is off until the card is all there (t > 0.99); while it pours, a Behavior on
+# a color or opacity ran at the screen's refresh rate for the whole card
+beh = re.findall(r"Behavior on \w+ \{([^\n]*)", m3)
+ok(len(beh) > 0 and all("enabled: m3." in b for b in beh), "every launcher Behavior waits for the card to open")
+
+# V9.8.2: the tray menu is a region of its own in the bar's mask (not cut off by the bar's own strip), so its entries
+# take clicks from the moment it is seen
+bar = read("Bar.qml")
+mask = bar[bar.index("item: !bar.on ? hitNone"):bar.index("    Item {\n        id: hitMenu")]
+ok("bar.unifiedCards ? hitNone : hitMenu; intersection: Intersection.Subtract" in mask and
+   "bar.unifiedCards ? hitMenu : hitNone" in mask and "bar.unifiedCards ? hitIsl : hitNone" in mask,
+   "cards have an input region both in the shared island surface and in the separate card surface")
+ok("implicitHeight: unifiedCards ? fullH" in bar and "parent: bar.mergeCards" not in bar,
+   "an island can use the full surface without moving it into a new window on open")
+for file in ("BarPop.qml", "DynIsland.qml"):
+    s = read(file)
+    ok("clip: true" in s and "joinSpan > 0 ? 1 :" in s and "P.islandWidth" in s and "P.islandHeight" in s,
+       file + " reveals its full-size content inside the growing island")
+island = read("DynIsland.qml")
+ok("playerBeat: waveVisible" in island and 'big && cardMode === "media" && card.t >= 0.99' in island
+   and "model: isl.playerBeat ? 1 : 0" in island and "users > 0 && Player.playing" in read("IslandBeat.qml")
+   and 'WlrLayershell.namespace: "rice-island-beat"' in island and "running: beatWindow.visible || isl.mediaPulse" in island
+   and 'idleBeat: waveVisible && !bar.extra && faceNow === "idle"\n' in island,
+   "only the open media card starts the beat helper and the idle indicator has its own surface")
+ok("running: mc.running && mc.open && mc.loading" in read("MusicCardWidget.qml"),
+   "the desktop lyric spinner only runs while the lyrics are open")
+widget = read("WidgetWindow.qml")
+ok("clip: w.rectClip" in widget and "exposed.length <= 1" in widget
+   and "layer.enabled: w.contentActive && !w.rectClip" in widget,
+   "a widget's first exposed strip draws with a rectangular clip")
+ok("ln.nlines * 58 + 28" in m3 and "Math.max(6, ln.nlines)" not in m3,
+   "Spotlight respects row counts below six")
+ok('WlrLayershell.namespace: "rice-island-countdown"' in island
+   and "value: isl.noteLeft; handle: false; moving: false; thick: 3" in island
+   and "externalPhase: (noteRun.last % 1600)" in island,
+   "notification countdown updates its own small surface")
+pour = read("Pour.qml")
+ok("parent: pw.joined ? pw.bar.cardRoot" in pour and "joined ? P.islandWidth(t, startW)" in pour
+   and "Region { item: hitGame }" in bar and "Math.max(460, reservedGameRoom)" in bar
+   and "if (joined) bar.reservedGameRoom = Math.max" in pour,
+   "the game panel uses the bar surface, island motion and input region when joined")
+ok("compactMotion ? Item.Center" in m3 and "compactMotion ? 1 : m3.soft" in m3,
+   "the launcher settles gently with its configured surface opacity")
+desktop = read("shell.qml")
+ok(all("running: " + name + ".contentActive" in desktop for name in ("mediaWin", "musicWin", "playerWin", "vizWin", "termWin"))
+   and "fk > 0 && !occluded && !Look.locked" in read("WidgetWindow.qml")
+   and "moving: false" in read("MediaWidget.qml"),
+   "covered media widgets suspend playback animations even when their surfaces stay mapped")
+viz = read("BarViz.qml")
+ok("activeToplevel.fullscreen" in viz and "now - bv.renderedAt < 55" in viz
+   and "out.some(" in viz, "the spectrum skips duplicate draws and pauses for fullscreen apps")
+tm = read("TrayMenu.qml")
+ok("P.islandWidth" in tm and "P.islandHeight" in tm and "Joint { id: jt" in tm,
+   "the tray uses the same island motion as other cards")
+ok("clip: tmu.joinSpan > 0" in tm and "x: tmu.joinSpan > 0 ? -shape.x" in tm and "scale: tmu.joinSpan > 0 ? 1" in tm,
+   "tray rows stay at their final size and position as the viewport reveals them")
+ok("P.islandPart(width, host.hw, originW)" in read("BarPop.qml"),
+   "wide groups leave room for their menus to grow sideways")
+ok("ListView {" in tm and "menuHeight" in tm and "shoulderProgress: tmu.joinSpan > 0 ? P.smooth" in tm,
+   "tray rows are virtualized and the shoulders animate with the width")
+
+joint = read("Joint.qml")
+ok("roundedJoin && host ? Math.min(24" in joint and "(j.sl > 0 ? -r" in joint,
+   "a wider island card draws its concave shoulder above the seam")
+ok("ShapePath.WindingFill" in joint and "j.contour(p)" in joint and 'color: isl.flatRest ? "transparent" : isl.fill' in island,
+   "the shoulders share the card fill while the island keeps its background")
+ok("visible && !islandTakes ? level : 0" in read("VolumeOsd.qml") and "mt1.go" not in bar,
+   "a hidden volume OSD and the music title do not animate in the background")
+shadow = read("Shadow.qml")
+ok("sh.radius + spread" in shadow,
+   "the bar shadow follows the rounded painted edges")
+ok("glass !== null" in shadow and "].concat(cutouts)" in shadow,
+   "joined glass keeps shadow away from the host and panel interiors")
+cc = read("ControlCenter.qml")
+ok("parent: cc.hostedPage || viewport" in cc and 'k === "control" || kind === "control"' in read("BarPop.qml"),
+   "the bell shares the card geometry and slides its page when switching to another menu")
+
+ok("cc.toggleFrom(cc.shortcutBar" in read("ControlCenter.qml") and "Math.min(580, areaW - 16)" in read("BarPop.qml"),
+   "the Control Center shortcut opens the same wider card as the bell")
+ok("notificationTarget" in read("DynIsland.qml") and "centerCardOpen" in read("DynIsland.qml")
+   and "Hyprland.focusedMonitor" in desktop and "Look.hush(" not in read("Notifs.qml"),
+   "notifications use one output and do not pause other panels")
+ok("model: Quickshell.screens" in desktop and "bar: root.cardOwner" in desktop
+   and "dc.bar.dismissCards()" in read("DeskCatch.qml") and "!outsideCatcher" in bar,
+   "outside clicks across outputs and outside keypresses can dismiss bar cards")
+
+dm = read("DeskMenu.qml")
+card = re.search(r"Rectangle \{\s*\n\s*id: card\b.*?\n\s*\}", dm, re.S)
+ok(card is not None, "the desktop menu has its card")
+# pal.surface IS Look.panel (NPal: baseSurface ... a, a = Look.flat ? 1 : alpha), the one the control center and the
+# clipboard use; the card used to be a surface color of its own, solid when the theme said so
+ok(re.search(r'NPal \{ id: pal; theme: "shell"; alpha: Look\.panel; cardAlpha: Look\.tiles \}', dm) is not None and
+   "color: pal.surface" in card.group(0), "the desktop menu card is the see-through panel surface")
+ok("NiriBlur { win: win; items: [card] }" in dm, "niri blurs behind the desktop menu card")
+
+# V9.8.1: what keeps redrawing at idle: the clock's seconds dot only while the widget is seen, the bar's seconds and
+# song title, the snow and the sky stop behind windows and on the lock screen, the atom also holds still in a calm
+for f, need in [
+    ("ClockWidget.qml", "running: ck.secs && ck.visible && !Look.covered"),
+    ("Bar.qml", "running: bc.seconds === true && bar.visible && !Look.covered && !Look.locked"),
+    ("Snowfall.qml", "sf.visible && !Fest.calm && !Look.covered"),
+    ("Sky.qml", "width > 0 && !Look.covered"),
+    ("AtomMark.qml", "!Look.covered && !Look.calm"),
+    ("shell.qml", 'Binding { target: Look; property: "locked"; value: root.locked }'),
+]:
+    ok(need in read(f), f + " pauses at idle/behind windows/lock")

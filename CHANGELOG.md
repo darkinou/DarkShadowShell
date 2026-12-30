@@ -1,5 +1,23 @@
 # Changelog
 
+## V9.8.2: Dynamic Islands and desktop fixes (notwafel fork)
+
+- Merged upstream 9.8.1, including the Terminal widget, the optional boot animation and the Liquid visualizer.
+- Dynamic Islands and their cards share a glass surface. Cards widen first, finish growing vertically and reveal their contents at their final size. The visible music player stays active over regular windows.
+- The launcher fades as one surface. Partially covered widgets stay visible where exposed, and static wallpapers release stale video players. Settings opens on demand and exits when closed by default.
+
+### Earlier fork changes
+
+- Control center tiles keep their order; one bar card at a time (#100, #101)
+- Dragging a window in the Task view stays put while it reloads (#103)
+- No own blur work on Hyprland; soft wallpaper copies are only made while shown
+- Desktop menu card is the see-through panel surface on every compositor; launcher animations idle at rest
+- Live wallpaper pauses behind windows and on the lock screen, dmabuf output at 30 fps
+- Updates remove files the new version no longer ships, keep your edits
+- Updates keep the language you picked; English stays English
+- `config/rice/` default settings (wallpaper metadata), put in once and never touched by updates
+- Docs: update backups in `~/DarkShadow-backups/before-updates`, `config/rice/` defaults
+
 ## V9.8.1: a terminal on the desktop, an animation while it starts
 - **New widget: Terminal.** fastfetch, btop, cava, htop, any command of your own, or your shell: it runs right on the desktop. Click it and type, scroll back, use the mouse in btop. Add it in Edit mode (SUPER + ALT + W) or Settings > Widgets, pull it to any size, pick the size of its letters, and keep your own commands in the list. Up to three at once, each with its own program. It stands still while windows cover it, and it never shows on the lock screen.
 - **New: the boot animation** (Plymouth; Settings > Lock & login > Boot animation): the atom of the shell, planets round a sun, or **your own** picture, GIF, short video or Plymouth theme. With an encrypted disk the password is asked for in the same look, and with Atom every letter is one more electron. It is off until you put it in, and the installer asks (Enter means no).
