@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Mpris
 import QtQuick
@@ -17,8 +18,28 @@ Scope {
     property bool pinned: false
     property bool hovering: false
     readonly property bool on: dc.enabled === true
-    readonly property bool autoHide: dc.hover !== false
-    readonly property bool reveal: on && (!autoHide || pinned || hovering || apps.open || edit.open || editing)
+    property var windowRects: []
+    property bool windowGeometryReady: false
+    readonly property bool smartHide: dc.smartHide === true
+    readonly property bool autoHide: smartHide || dc.hover !== false
+    readonly property bool windowNear: {
+        if (!smartHide) return false
+        if (Wm.told) return !Wm.known || Wm.busyOn(Mon.screen ? Mon.screen.name : "", true)
+        if (!windowGeometryReady) return true
+        if (!Mon.screen) return false
+        const w = Mon.screen.width, h = Mon.screen.height
+        const full = style === "full"
+        const length = full ? (vert ? h : w) : (vert ? panel.height : panel.width) - extraSum
+        const margin = full ? 0 : 10
+        const x = edge === "left" ? margin : edge === "right" ? w - thick - margin : (w - length) / 2
+        const y = vert ? (h - length) / 2 : h - thick - margin
+        const r = x + (vert ? thick : length), b = y + (vert ? length : thick)
+        return windowRects.some(win => win[0] <= r + 10 && win[0] + win[2] >= x - 10
+            && win[1] <= b + 10 && win[1] + win[3] >= y - 10)
+    }
+    readonly property real bottomClearance: on && !vert ? thick + (style === "full" ? 0 : 10) : 0
+    readonly property bool reveal: on && (!autoHide || (smartHide && !windowNear) || pinned
+        || hovering || apps.open || edit.open || editing)
     // Settings > Dock > Keep room for it: while the dock stays out (no hover-to-reveal, or held open with its pin),
     // windows keep away from it, like they do from the bar (an open browser ends above it, not under it)
     readonly property bool reserve: on && dc.reserve !== false && (!autoHide || pinned)
@@ -39,7 +60,9 @@ Scope {
     readonly property string shape: {
         const s = ic && ic.shape !== undefined ? ic.shape : "auto"
         if (s !== "auto") return s === "none" ? "" : s
-        return dc.iconShape || (style === "pills" ? "squircle" : "")
+        if (dc.iconShape) return dc.iconShape
+        if (style === "pills") return "squircle"
+        return ["themed", "filled", "mono"].includes(look) ? Look.shape : ""
     }
     readonly property int icon: Math.max(24, Math.min(64, dc.iconSize || 34))     // app icon size
     // V4.89: the shape takes the icon's own room (it made the dock bigger before; now the picture sits inside it)
@@ -50,8 +73,20 @@ Scope {
     property bool editing: false
 
     // 0 = hidden, 1 = shown; the window stays until the slide is over
-    property real t: reveal ? 1 : 0
-    Behavior on t { NumberAnimation { duration: Look.ms(dock.reveal ? 440 : 260); easing.type: Easing.BezierSpline; easing.bezierCurve: dock.reveal ? Look.decel : Look.accel } }     // (V9.1.5: at the pace of your motion style)
+    property real t: 0
+    onRevealChanged: if (slide) {
+        slide.to = reveal ? 1 : 0
+        slide.duration = Look.ms(reveal ? (dc.showMs ?? 210) : (dc.hideMs ?? 450))
+        slide.start()
+    }
+    Component.onCompleted: if (reveal && !slide.running) t = 1
+    SampledMotion {
+        id: slide
+        target: dock
+        property: "t"
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: dock.reveal ? Look.decel : Look.accel
+    }
 
     property bool initDone: false
     // Settings > Dock > Pinned at startup: at the start, and at once when you switch it (V4.95; before, it waited for the
@@ -64,7 +99,9 @@ Scope {
     }
     // it only hides when the pointer is really off the dock (a stray "exited" while the dock grows or while an icon
     // is clicked made it hide and come back over and over)
-    Timer { id: hideTimer; interval: 700; onTriggered: if (!dockMouse.containsMouse && !dock.overPanelItems && !apps.overPanel) dock.hovering = false }
+    Timer { id: hideTimer; interval: dock.smartHide ? 80 : 700; onTriggered: if (!dockMouse.containsMouse && !dock.overPanelItems && !apps.overPanel) dock.hovering = false }
+    onWindowNearChanged: if (smartHide && windowNear && dockMouse && !dockMouse.containsMouse && !overPanelItems)
+        hovering = false
     // V5.01: the pointer on the dock's own card, its apps and modules included. A module or an icon with its own
     // hover took the hover from dockMouse (it lies under the card): the dock hid under the pointer and came back,
     // over and over, when you went from an empty spot of the dock onto an icon
@@ -75,7 +112,10 @@ Scope {
     function setKey(k, v) {
         const n = JSON.parse(JSON.stringify(dc))
         // the modules come as a list ("clock,battery" or "none" for desktop-set)
-        n[k] = k === "mods" ? (v === "none" ? [] : String(v).split(",")) : v
+        if (k === "behavior") {
+            n.smartHide = v === "near"
+            n.hover = v !== "always"
+        } else n[k] = k === "mods" ? (v === "none" ? [] : String(v).split(",")) : v
         dc = n                                                           // at once; desktop.json says the same a moment later
         Quickshell.execDetached(["bash", "-c", "\"$HOME/.local/bin/desktop-set\" dock \"$1\" \"$2\"", "_", k, String(v === "" ? "none" : v)])
     }
@@ -154,15 +194,35 @@ Scope {
     property var mf: []                     // how much each app grows (0 .. 1)
     readonly property real extraSum: { let s = 0; for (let i = 0; i < mf.length; i++) s += mf[i]; return s * cell * mag * hovK }
     function magnifyAt(p) {
-        px = p
         if (mag <= 0) return
+        if (px === p && mf.length === items.length) return
+        px = p
+        magnifyFrame.running = true
+    }
+    // The mouse handlers can both report a position. Keep the latest one and
+    // use the same visual update budget as the dock slide.
+    FrameAnimation {
+        id: magnifyFrame
+        property double nextFrame: 0
+        onTriggered: {
+            const now = Date.now()
+            if (now < nextFrame) return
+            const gap = slide.frameInterval
+            const due = Math.max(now - gap, nextFrame)
+            nextFrame = due + (Math.floor((now - due) / gap) + 1) * gap
+            running = false
+            dock.updateMagnification()
+        }
+    }
+    function updateMagnification() {
+        if (mag <= 0 || !panelItem || !appsBlock) return
         const n = items.length
         // where the apps start in the row (whatever is before them does not grow), and the line before them
-        const lead = (appsBlock ? (vert ? appsBlock.y : appsBlock.x) : 0) + (layout.indexOf("apps") > 0 && style !== "pills" ? 1 + gap : 0)
+        const lead = (vert ? appsBlock.y : appsBlock.x) + (layout.indexOf("apps") > 0 && style !== "pills" ? 1 + gap : 0)
         // the dock grows to both sides: the pointer is taken back to where it would be on the dock at rest
         const lr = vert ? list.height : list.width
         const l0 = lr - extraSum
-        const pl = p - (vert ? panelItem.y + list.y : panelItem.x + list.x)
+        const pl = px - (vert ? panelItem.y + list.y : panelItem.x + list.x)
         const pr = lr > 0 ? (pl - lr / 2) * (l0 / lr) + l0 / 2 : pl
         const out = []
         for (let i = 0; i < n; i++) {
@@ -246,18 +306,21 @@ Scope {
     PanelWindow {
         screen: Mon.screen
         id: strip
-        visible: dock.on && dock.autoHide && !dock.reveal && dock.t < 0.05
+        visible: dock.on && dock.autoHide && !dock.reveal
         color: "transparent"
         anchors { bottom: dock.edge === "bottom"; left: dock.edge === "left"; right: dock.edge === "right" }
-        implicitWidth: dock.vert ? 3 : Math.max(200, panel.width)
-        implicitHeight: dock.vert ? Math.max(200, panel.height) : 3
+        readonly property int depth: dock.smartHide ? 20 : 3
+        implicitWidth: dock.vert ? depth : Math.max(200, dockWin.restWidth + (dock.smartHide ? 40 : 0))
+        implicitHeight: dock.vert ? Math.max(200, dockWin.restHeight + (dock.smartHide ? 40 : 0)) : depth
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.namespace: "rice-dock-edge"
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
+            acceptedButtons: Qt.NoButton
             onEntered: { hideTimer.stop(); dock.hovering = true }
+            onExited: if (dock.smartHide && !dockMouse.containsMouse && !dock.overPanelItems) hideTimer.restart()
         }
     }
 
@@ -278,11 +341,17 @@ Scope {
         // do (it changed with every move of the pointer before it had that room)
         readonly property real popOut: dock.mag > 0 ? Math.ceil(dock.tile * dock.mag) + 8 : 0
         readonly property real grow: dock.mag > 0 ? Math.ceil(2.2 * dock.cell * dock.mag) : 0
-        implicitWidth: dock.style === "full" ? (dock.vert ? panel.width + popOut : 0) : (dock.vert ? panel.width + 18 + popOut : panel.width - dock.extraSum + 24 + grow)
-        implicitHeight: dock.style === "full" ? (dock.vert ? 0 : panel.height + popOut) : (dock.vert ? panel.height - dock.extraSum + 24 + grow : panel.height + 18 + popOut)
-        // only the dock itself takes clicks then (not the room around it for the growing apps)
-        mask: dock.mag > 0 ? magRegion : null
-        Region { id: magRegion; item: panel }
+        readonly property real restWidth: dock.vert ? dock.thick : Math.max(1, list.implicitWidth - dock.extraSum + 20)
+        readonly property real restHeight: dock.vert ? Math.max(1, list.implicitHeight - dock.extraSum + 20) : dock.thick
+        implicitWidth: dock.style === "full" ? (dock.vert ? panel.width + popOut : 0) : (dock.vert ? panel.width + 18 + popOut : restWidth + 24 + grow)
+        implicitHeight: dock.style === "full" ? (dock.vert ? 0 : panel.height + popOut) : (dock.vert ? restHeight + 24 + grow : panel.height + 18 + popOut)
+        // Keep the edge-to-dock corridor interactive throughout the reveal.
+        mask: Region {
+            x: dock.vert ? 0 : Math.max(0, Math.floor(panel.x))
+            y: dock.vert ? Math.max(0, Math.floor(panel.y)) : 0
+            width: dock.vert ? dockWin.width : Math.ceil(panel.width)
+            height: dock.vert ? Math.ceil(panel.height) : dockWin.height
+        }
         exclusionMode: dock.reserve ? ExclusionMode.Normal : ExclusionMode.Ignore
         // the panel's width across and its 10 px from the edge
         exclusiveZone: dock.reserve ? dock.thick + (dock.style === "full" ? 0 : 10) : 0
@@ -301,11 +370,20 @@ Scope {
             onEntered: { hideTimer.stop(); if (dock.reveal) dock.hovering = true }
             onPositionChanged: function(m) {
                 hideTimer.stop(); dock.hovering = true
-                const q = mapToItem(panel, m.x, m.y)
-                dock.over = q.x >= 0 && q.y >= 0 && q.x <= panel.width && q.y <= panel.height
-                dock.magnifyAt(dock.vert ? m.y : m.x)
             }
-            onExited: { dock.over = dock.overPanelItems; if (dock.autoHide && !edit.open) hideTimer.restart() }
+            onExited: if (dock.autoHide && !edit.open) hideTimer.restart()
+        }
+
+        HoverHandler {
+            id: dockPointer
+            blocking: false
+            enabled: dock.mag > 0 && dock.reveal && dock.t > 0.8
+            function track() { dock.magnifyAt(dock.vert ? point.position.y : point.position.x) }
+            onPointChanged: if (hovered) track()
+            onHoveredChanged: {
+                dock.over = hovered
+                if (hovered) track()
+            }
         }
 
         Rectangle {
@@ -315,12 +393,9 @@ Scope {
                 id: panelHover
                 onHoveredChanged: {
                     dock.overPanelItems = hovered
-                    dock.over = hovered
                     if (hovered) { hideTimer.stop(); if (dock.reveal) dock.hovering = true }
                     else if (dock.autoHide && !edit.open && !dockMouse.containsMouse) hideTimer.restart()
                 }
-                // the magnifying follows the pointer over the icons and modules too
-                onPointChanged: if (hovered && dock.mag > 0) { const q = panel.mapToItem(dockMouse, point.position.x, point.position.y); dock.magnifyAt(dock.vert ? q.y : q.x) }
             }
             Component.onCompleted: dock.panelItem = panel
             Loader { z: 6; width: parent.width; active: Fest.caps && !panel.bare && !Look.sq && !dock.vert; sourceComponent: SnowCap { r: panel.radius; size: 0.76 } }
@@ -465,7 +540,6 @@ Scope {
                         // magnified: it takes more room along the dock and its icon grows out of the dock's far side
                         readonly property real k0: dock.mag * dock.hovK * (index < dock.mf.length ? dock.mf[index] : 0)
                         property real k: k0
-                        Behavior on k { NumberAnimation { duration: 110; easing.type: Easing.OutQuad } }
                         readonly property real len: dock.cell * (1 + k)
                         width: dock.vert ? dock.thick - 12 : len
                         height: dock.vert ? len : dock.thick - 12
@@ -502,7 +576,9 @@ Scope {
                         }
                         MouseArea {
                             id: appM
-                            anchors.fill: parent
+                            x: Math.min(0, ico.x); y: Math.min(0, ico.y)
+                            width: Math.max(app.width, ico.x + ico.width) - x
+                            height: Math.max(app.height, ico.y + ico.height) - y
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton

@@ -586,9 +586,9 @@ Item {
                     current: ep.dk ? ep.dk.style : "floating"; edge: ep.dk ? ep.dk.edge : "bottom"; sty: current
                     onChosen: function(v) { ep.dk.setKey("style", v) } }
                 Label { text: Tr.t("When it shows") }
-                Pills { options: [["always", Tr.t("Always")], ["auto", Tr.t("When the pointer comes")]]
-                    current: secDock.d.hover !== false ? "auto" : "always"
-                    onChosen: function(v) { ep.dk.setKey("hover", v === "auto") } }
+                Pills { options: [["always", Tr.t("Always")], ["auto", Tr.t("When the pointer comes")], ["near", Tr.t("When there is room")]]
+                    current: secDock.d.smartHide === true ? "near" : (secDock.d.hover !== false ? "auto" : "always")
+                    onChosen: function(v) { ep.dk.setKey("behavior", v) } }
                 Slide { label: Tr.t("Icon size"); unit: " px"; lo: 24; hi: 64; value: ep.dk ? ep.dk.icon : 34
                     onMoved: function(v) { ep.dk.preview("iconSize", Math.round(v)) }
                     onDone: function(v) { ep.dk.setKey("iconSize", Math.round(v)) } }

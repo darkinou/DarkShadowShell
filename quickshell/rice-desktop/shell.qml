@@ -883,7 +883,7 @@ ShellRoot {
 
     // V9.3.1 Christmas: snow that gathers on windows and widgets (off until you turn it on)
     LazyLoader { active: Fest.onWins || Fest.onWids; SnowPile { bar: mainBar; dock: dockObj; wins: root.wins; editing: root.editing || root.locked } }
-    Dock { id: dockObj; dc: root.cfg.dock ? root.cfg.dock : ({}); ic: root.iconCfg; desk: root; editing: root.editing }
+    Dock { id: dockObj; windowRects: root.dockRects; windowGeometryReady: root.dockGeometryReady; dc: root.cfg.dock ? root.cfg.dock : ({}); ic: root.iconCfg; desk: root; editing: root.editing }
 
 
 }

@@ -64,6 +64,7 @@ DEFAULTS = {
     "widgets": {w: {"enabled": False} for w in WIDGETS},
     "clock": {"enabled": True, "onlyLocked": False, "placement": "draggable", "style": "pen", "font": "outfit"},   # the only widget at first: in the middle
     "dock": {"enabled": False, "position": "bottom", "background": True, "hover": True, "pinnedStartup": False,
+             "smartHide": False, "showMs": 210, "hideMs": 450, "motionDefaultsUpdated": False,
              "media": True, "nowText": True, "pinButton": False, "appsButton": True, "tint": False, "shade": True, "appMenu": True,
              "opacity": 0.78, "blur": True, "reserve": True,
              # V4.87: the dock's look (its editor: right click on the dock > Edit dock)
@@ -353,7 +354,12 @@ def main(a):
             save(c)
         print(json.dumps(c))
         return
-    if cmd == "migrate":          # load() has done it
+    if cmd == "migrate":
+        dock = c["dock"]
+        if not dock.get("motionDefaultsUpdated"):
+            if (dock["showMs"], dock["hideMs"]) == (140, 300):
+                dock.update(showMs=210, hideMs=450)
+            dock["motionDefaultsUpdated"] = True
         save(c)
         return
     if cmd == "widget":
@@ -403,9 +409,13 @@ def main(a):
             apps.append(a[2])
         c["dock"]["apps"] = apps[:24]
     elif cmd in ("dock", "lock"):
-        if len(a) < 4 or a[2] not in c[cmd] or a[2] == "apps":
+        if len(a) < 4 or (a[2] not in c[cmd] and not (cmd == "dock" and a[2] == "behavior")) or a[2] in ("apps", "motionDefaultsUpdated"):
             die("%s KEY on|off (keys: %s)" % (cmd, ", ".join(k for k in c[cmd] if k != "apps")))
-        if cmd == "dock" and a[2] == "position":
+        if cmd == "dock" and a[2] == "behavior":
+            if a[3] not in ("always", "auto", "near"):
+                die("dock behavior: always|auto|near")
+            c["dock"].update(hover=a[3] != "always", smartHide=a[3] == "near")
+        elif cmd == "dock" and a[2] == "position":
             if a[3] not in ("bottom", "top", "left", "right"):
                 die("dock position: bottom|left|right")
             c["dock"]["position"] = "bottom" if a[3] == "top" else a[3]   # the top belongs to the bar
@@ -415,8 +425,8 @@ def main(a):
             if a[3] not in DOCK_STYLES:
                 die("dock style: " + "|".join(DOCK_STYLES))
             c["dock"]["style"] = a[3]
-        elif cmd == "dock" and a[2] in ("iconSize", "gap"):
-            lo, hi = (24, 64) if a[2] == "iconSize" else (0, 24)
+        elif cmd == "dock" and a[2] in ("iconSize", "gap", "showMs", "hideMs"):
+            lo, hi = {"iconSize": (24, 64), "gap": (0, 24), "showMs": (60, 1000), "hideMs": (60, 1000)}[a[2]]
             try:
                 c["dock"][a[2]] = int(max(lo, min(hi, float(a[3]))))
             except ValueError:
