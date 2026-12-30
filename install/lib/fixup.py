@@ -126,11 +126,25 @@ def wire_blur_profile(path):
         text = open(path).read()
     except OSError:
         return
+    if '"rice-settings"' not in text:
+        return
     line = 'pcall(require, "rice-blur-profile")'
-    if '"rice-settings"' in text and line not in text:
+    user = r'^[ \t]*(?:pcall\(require,\s*|require\()["\']user["\']\)[ \t]*$'
+    profile = r'^[ \t]*pcall\(require,\s*["\']rice-blur-profile["\']\)[ \t]*\n?'
+    match = re.search(user, text, re.M)
+    existing = re.search(profile, text, re.M)
+    if existing and (not match or existing.start() < match.start()):
+        return
+    new = re.sub(r'^-- The shell applies its four blur tuning values after user overrides\.\n', "", text, flags=re.M)
+    new = re.sub(profile, "", new, flags=re.M)
+    if match:
+        new = re.sub(user, lambda m: line + "\n\n" + m[0], new, count=1, flags=re.M)
+    else:
+        new = new.rstrip() + "\n\n" + line + "\n"
+    if new != text:
         keep(path)
-        write_atomic(path, text.rstrip() + "\n\n-- The shell applies its four blur tuning values after user overrides.\n" + line + "\n")
-        changes.append("hyprland.lua: shell blur profile")
+        write_atomic(path, new)
+        changes.append("hyprland.lua: shell blur profile before user settings")
 
 
 def migrate_main(path):

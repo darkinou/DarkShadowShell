@@ -30,7 +30,7 @@ NIRI_DEFAULTS = {
     "general.gaps_in": 5, "general.gaps_out": 10, "general.border_size": 2, "decoration.rounding": 9,
     "decoration.active_opacity": 1.0, "decoration.inactive_opacity": 1.0, "decoration.shadow.enabled": False,
     "decoration.shadow.range": 12, "decoration.blur.enabled": True, "decoration.blur.size": 8,
-    "decoration.blur.passes": 1, "decoration.blur.noise": 0.0, "decoration.blur.vibrancy": 0.17,
+    "decoration.blur.passes": 3, "decoration.blur.noise": 0.0, "decoration.blur.vibrancy": 0.17,
     "input.sensitivity": 0.0, "input.natural_scroll": False, "input.touchpad.natural_scroll": True,
     "input.touchpad.tap-to-click": True, "input.scroll_factor": 1.0, "input.touchpad.scroll_factor": 1.0,
 }
@@ -47,6 +47,13 @@ BLUR_PROFILE = {
     "decoration.blur.passes": 4,
     "decoration.blur.noise": 0.00,
     "decoration.blur.contrast": 1.00,
+}
+
+OLD_BLUR_DEFAULTS = {
+    "decoration.blur.size": 12,
+    "decoration.blur.passes": 2,
+    "decoration.blur.noise": 0.0117,
+    "decoration.blur.contrast": 0.8916,
 }
 
 
@@ -426,7 +433,9 @@ def cmd_blur_profile():
         return
     s = load()
     if not s.get("blur_profile"):
-        s["opts"].update(BLUR_PROFILE)
+        for key, default in BLUR_PROFILE.items():
+            if key not in s["opts"] or s["opts"][key] == OLD_BLUR_DEFAULTS[key]:
+                s["opts"][key] = default
         s["blur_profile"] = 1
         save(s)
     else:

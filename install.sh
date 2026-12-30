@@ -198,11 +198,20 @@ SUMS="$HOME/.config/rice/installed.sums"
 KEPTF="$HOME/.cache/rice/kept-edits"
 PREV_REV=""
 sum_of() { sha256sum 2>/dev/null | cut -c1-64; }
-rec_sum() { # rec_sum DST: what is in DST now is ours
+installed_sum() {
+  [ -f "$SUMS" ] || return 0
+  RICE_INSTALLED_PATH="$1" awk 'substr($0, 67) == ENVIRON["RICE_INSTALLED_PATH"] { hash = $1 } END { print hash }' "$SUMS" 2>/dev/null
+}
+rec_sum() { # Record only files that copy_tree actually installed.
+  local hash
   [ "$DRY_RUN" = 1 ] && return 0
-  case "$1" in "$HOME"/.config/quickshell/*.qml|"$HOME"/.config/quickshell/*.js) ;; *) return 0 ;; esac
+  case "$1" in "$HOME"/*) ;; *) return 0 ;; esac
+  case "$1" in *$'\n'*) return 0 ;; esac
+  [ -f "$1" ] && [ ! -L "$1" ] || return 0
+  hash="$(sum_of <"$1")"
+  [ "${#hash}" = 64 ] || return 1
   mkdir -p "$(dirname "$SUMS")"
-  printf '%s  %s\n' "$(sum_of <"$1")" "${1#"$HOME"/}" >>"$SUMS"
+  printf '%s  %s\n' "$hash" "${1#"$HOME"/}" >>"$SUMS"
 }
 user_edited() { # user_edited SRC DST: true when you changed DST after the installer wrote it
   local src="$1" dst="$2" rel cur rec old
@@ -210,7 +219,7 @@ user_edited() { # user_edited SRC DST: true when you changed DST after the insta
   case "$dst" in "$HOME"/.config/quickshell/*.qml|"$HOME"/.config/quickshell/*.js) ;; *) return 1 ;; esac
   rel="${dst#"$HOME"/}"
   cur="$(sum_of <"$dst")"
-  rec="$(grep -F "  $rel" "$SUMS" 2>/dev/null | awk -v r="$rel" '$2 == r { s = $1 } END { print s }')"
+  rec="$(installed_sum "$rel")"
   if [ -n "$rec" ]; then [ "$cur" != "$rec" ]; return; fi
   [ -n "$PREV_REV" ] || return 1
   git -C "$ROOT" cat-file -e "$PREV_REV:${src#"$ROOT"/}" 2>/dev/null || return 1      # not in that version
@@ -221,14 +230,14 @@ still_fits() { # still_fits SRC DST NEW: the shell's own file did not change sin
   local rel rec new
   new="$(sum_of <"$3")"
   rel="${2#"$HOME"/}"
-  rec="$(grep -F "  $rel" "$SUMS" 2>/dev/null | awk -v r="$rel" '$2 == r { s = $1 } END { print s }')"
+  rec="$(installed_sum "$rel")"
   if [ -z "$rec" ] && [ -n "$PREV_REV" ]; then
     rec="$(git -C "$ROOT" show "$PREV_REV:${1#"$ROOT"/}" 2>/dev/null | sed -e "s|@HOME@|$HOME|g" -e "s|@USER@|$USER|g" | sum_of)"
   fi
   [ "$rec" = "$new" ]
 }
 set_aside() { # set_aside DST: yours goes next to it, the new one takes its place
-  cp -a "$1" "$1.rice-mine"
+  cp -a "$1" "$1.rice-mine" || return 1
   mkdir -p "$(dirname "$KEPTF")"; printf '%s\n' "${1#"$HOME"/}" >>"$KEPTF"
 }
 
@@ -257,9 +266,9 @@ put() {
   [ -L "$dst" ] && rm -f "$dst"
   mkdir -p "$(dirname "$dst")"
   if grep -qI . "$src" 2>/dev/null; then
-    sed -e "s|@HOME@|$HOME|g" -e "s|@USER@|$USER|g" "$src" >"$dst"
+    sed -e "s|@HOME@|$HOME|g" -e "s|@USER@|$USER|g" "$src" >"$dst" || return 1
   else
-    cp -f "$src" "$dst"
+    cp -f "$src" "$dst" || return 1
   fi
   [ -x "$src" ] && chmod +x "$dst"
   return 0
@@ -278,83 +287,86 @@ bk_one() { # bk_one FILE
   mkdir -p "$BK/$(dirname "$rel")"
   cp -aL "$f" "$BK/$rel" 2>/dev/null || warn "could not back up ~/$rel"
 }
+prune_installed_tree() {
+  local src="$1" dst="$2" prefix root home_root records record path rel file parent hash
+  case "$dst" in "$HOME"/*) ;; *) return 0 ;; esac
+  [ -f "$SUMS" ] || return 0
+  prefix="${dst#"$HOME"/}/"
+  root="$(cd "$dst" && pwd -P)" || return 0
+  home_root="$(cd "$HOME" && pwd -P)" || return 0
+  [ "$root" = "$home_root/${prefix%/}" ] || return 0
+  records="$(cat "$SUMS")" || return 0
+  # The manifest is the only evidence of ownership. Walk its entries, not the user directory.
+  while IFS= read -r record; do
+    path="${record#*  }"
+    case "$path" in "$prefix"*) rel="${path#"$prefix"}" ;; *) continue ;; esac
+    case "/$rel/" in *'/../'*|*'/./'*|*'//'*|*'.rice-mine/'*) continue ;; esac
+    [ ! -e "$src/$rel" ] && [ ! -L "$src/$rel" ] || continue
+    file="$dst/$rel"
+    [ -f "$file" ] && [ ! -L "$file" ] && [ ! -e "$file.rice-mine" ] || continue
+    parent="$(cd "$(dirname "$file")" && pwd -P)" || continue
+    # A linked subdirectory can point outside the managed copy.
+    [ "$parent" = "$root/$(dirname "$rel")" ] || { [ "$parent" = "$root" ] && [ "$(dirname "$rel")" = . ]; } || continue
+    hash="$(installed_sum "$path")"
+    [ "${#hash}" = 64 ] && [ "$hash" = "$(sum_of <"$file")" ] || continue
+    mkdir -p "$BK/$(dirname "$path")" || continue
+    if [ ! -e "$BK/$path" ]; then
+      cp -a -- "$file" "$BK/$path" || continue
+    fi
+    # Forget ownership before removal so a user can reuse this path safely.
+    if ! RICE_INSTALLED_PATH="$path" awk 'substr($0, 67) != ENVIRON["RICE_INSTALLED_PATH"]' "$SUMS" >"$SUMS.tmp" ||
+       ! mv -f "$SUMS.tmp" "$SUMS"; then
+      continue
+    fi
+    if rm -f -- "$file"; then
+      mkdir -p "$(dirname "$KEPTF")"
+      printf 'removed %s\n' "$path" >>"$KEPTF.removed"
+    fi
+  done <<<"$records"
+}
+
 copy_tree() { # copy_tree SRC_DIR DST_DIR
-  local src="$1" dst="$2" f rel
-  local -a new_files=() kept_files=()
-  [ -d "$src" ] || return 0
-  # files that are new on this computer go first (a changed file may need them, and Quickshell reloads as soon as
-  # something changes), then the changed ones, and shell.qml goes last
+  local src="$1" dst="$2" f rel d stage
+  local -a kept_files=() staged=()
+  [ "$DRY_RUN" != 1 ] && [ -d "$src" ] || return 0
+  mkdir -p "$dst" || return 1
+  stage="$(mktemp -d "$dst/.rice-stage.XXXXXX")" || return 1
+  # Install new files first, stage replacements, then publish shell.qml last.
   while IFS= read -r -d '' f; do
     rel="${f#"$src"/}"
-    if [ -e "$dst/$rel" ] || [ -L "$dst/$rel" ]; then kept_files+=("$f"); else new_files+=("$f"); fi
-  done < <(find -L "$src" -type f ! -name '*.bak*' ! -name '.gitkeep' ! -name shell.qml -print0)
-  for f in "${new_files[@]}"; do put "$f" "$dst/${f#"$src"/}"; rec_sum "$dst/${f#"$src"/}"; done
-  # the changed ones are written next to their old selves first and then swapped in all at once, so a running
-  # Quickshell never reloads with half of the new files (a new Bar.qml with an old DynIsland.qml); files that
-  # did not change are not touched at all
-  local d rel2
-  local -a staged=()
-  for f in "${kept_files[@]}"; do
-    d="$dst/${f#"$src"/}"
-    if [ "$DRY_RUN" = 1 ]; then continue; fi
-    put "$f" "$d.rice-new"
-    if cmp -s "$d.rice-new" "$d"; then rm -f "$d.rice-new" "$d.rice-update"; rec_sum "$d"; continue; fi
-    if user_edited "$f" "$d"; then
-      if still_fits "$f" "$d" "$d.rice-new"; then rm -f "$d.rice-new" "$d.rice-update"; continue; fi
-      set_aside "$d"
-    fi
-    rel2="${d#"$HOME"/}"
-    if was_there "$d" && [ ! -e "$BK/$rel2" ]; then
-      mkdir -p "$BK/$(dirname "$rel2")"
-      cp -aL "$d" "$BK/$rel2" 2>/dev/null || warn "could not back up ~/$rel2 (it is replaced anyway)"
-    fi
-    [ -L "$d" ] && rm -f "$d"
-    staged+=("$d")
-  done
-  for d in "${staged[@]}"; do mv -f "$d.rice-new" "$d"; rm -f "$d.rice-update"; rec_sum "$d"; done
-  # V9.8.0: files of an older version (or of another branch) that this version no longer ships are taken away:
-  # an old Bar.qml or a helper nothing calls any more stays loaded, or is dead weight. Yours (a .rice-mine next to
-  # it, or a file you changed) stay; .rice-new / .rice-update leftovers from a broken update are dropped too
-  if [ "$DRY_RUN" != 1 ] && [ -d "$dst" ]; then
-    local rel3 r3
-    while IFS= read -r -d '' rel3; do
-      rel3="${rel3#./}"
-      r3="${dst#"$HOME"/}/$rel3"
-      case "$rel3" in
-        *.rice-mine) continue ;;
-        *.rice-new|*.rice-update) rm -f "$dst/$rel3"; continue ;;
-      esac
-      [ -e "$src/$rel3" ] && continue
-      [ -f "$dst/$rel3.rice-mine" ] && continue
-      case "$rel3" in
-        *.qml|*.js) user_edited "$src/$rel3" "$dst/$rel3" && continue ;;
-      esac
-      rm -f "$dst/$rel3"
-      printf 'removed %s\n' "$rel3" >>"$KEPTF.removed" 2>/dev/null || true
-    done < <(cd "$dst" && find . -mindepth 1 -type f -print0 2>/dev/null)
-    # an empty folder left behind (a folder this version does not ship)
-    while IFS= read -r r3; do
-      [ -n "$r3" ] && rmdir "$dst/$r3" 2>/dev/null || true
-    done < <(cd "$dst" && find . -mindepth 1 -type d 2>/dev/null | sort -r)
-  fi
-  # shell.qml last, swapped in whole as well (Quickshell must never read it half written)
-  if [ -f "$src/shell.qml" ] && [ "$DRY_RUN" != 1 ]; then
-    d="$dst/shell.qml"
-    if [ -e "$d" ]; then
-      put "$src/shell.qml" "$d.rice-new"
-      if cmp -s "$d.rice-new" "$d"; then rm -f "$d.rice-new"; rec_sum "$d"
-      elif user_edited "$src/shell.qml" "$d" && still_fits "$src/shell.qml" "$d" "$d.rice-new"; then rm -f "$d.rice-new" "$d.rice-update"
-      else
-        user_edited "$src/shell.qml" "$d" && set_aside "$d"
-        rel2="${d#"$HOME"/}"
-        if was_there "$d" && [ ! -e "$BK/$rel2" ]; then mkdir -p "$BK/$(dirname "$rel2")"; cp -aL "$d" "$BK/$rel2" 2>/dev/null || warn "could not back up ~/$rel2 (it is replaced anyway)"; fi
-        [ -L "$d" ] && rm -f "$d"
-        mv -f "$d.rice-new" "$d"; rm -f "$d.rice-update"; rec_sum "$d"
-      fi
+    d="$dst/$rel"
+    if [ -e "$d" ] || [ -L "$d" ]; then
+      kept_files+=("$f")
     else
-      put "$src/shell.qml" "$d"; rec_sum "$d"
+      if ! put "$f" "$d" || ! rec_sum "$d"; then
+        rm -rf -- "$stage"
+        return 1
+      fi
     fi
-  fi
+  done < <(find -L "$src" -type f ! -name '*.bak*' ! -name '.gitkeep' ! -name shell.qml -print0)
+  [ ! -f "$src/shell.qml" ] || kept_files+=("$src/shell.qml")
+  for f in "${kept_files[@]}"; do
+    rel="${f#"$src"/}"
+    d="$dst/$rel"
+    put "$f" "$stage/$rel" || { rm -rf -- "$stage"; return 1; }
+    if cmp -s "$stage/$rel" "$d"; then continue; fi
+    if [ -f "$d" ] && user_edited "$f" "$d"; then
+      if still_fits "$f" "$d" "$stage/$rel"; then continue; fi
+      set_aside "$d" || { rm -rf -- "$stage"; return 1; }
+    fi
+    bk_one "$d"
+    staged+=("$rel")
+  done
+  for rel in "${staged[@]}"; do
+    d="$dst/$rel"
+    [ ! -L "$d" ] || rm -f -- "$d"
+    if ! mv -f -- "$stage/$rel" "$d" || ! rec_sum "$d"; then
+      rm -rf -- "$stage"
+      return 1
+    fi
+  done
+  rm -rf -- "$stage"
+  prune_installed_tree "$src" "$dst"
   return 0
 }
 missing_cmds() {

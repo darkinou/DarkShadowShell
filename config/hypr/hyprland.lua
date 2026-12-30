@@ -477,8 +477,8 @@ pcall(require, "rice-keymap")
 -- your window rules and the gaming workspace (Settings > Desktop > Window rules)
 pcall(require, "rice-rules")
 
--- yours: ~/.config/hypr/user.lua (updates never change this file)
-pcall(require, "user")
-
--- The shell applies its four blur tuning values after user overrides.
+-- Shell blur defaults. User overrides below take precedence.
 pcall(require, "rice-blur-profile")
+
+-- Yours: ~/.config/hypr/user.lua (updates never change this file).
+pcall(require, "user")
