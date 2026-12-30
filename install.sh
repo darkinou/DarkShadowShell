@@ -308,6 +308,31 @@ copy_tree() { # copy_tree SRC_DIR DST_DIR
     staged+=("$d")
   done
   for d in "${staged[@]}"; do mv -f "$d.rice-new" "$d"; rm -f "$d.rice-update"; rec_sum "$d"; done
+  # V9.8.0: files of an older version (or of another branch) that this version no longer ships are taken away:
+  # an old Bar.qml or a helper nothing calls any more stays loaded, or is dead weight. Yours (a .rice-mine next to
+  # it, or a file you changed) stay; .rice-new / .rice-update leftovers from a broken update are dropped too
+  if [ "$DRY_RUN" != 1 ] && [ -d "$dst" ]; then
+    local rel3 r3
+    while IFS= read -r -d '' rel3; do
+      rel3="${rel3#./}"
+      r3="${dst#"$HOME"/}/$rel3"
+      case "$rel3" in
+        *.rice-mine) continue ;;
+        *.rice-new|*.rice-update) rm -f "$dst/$rel3"; continue ;;
+      esac
+      [ -e "$src/$rel3" ] && continue
+      [ -f "$dst/$rel3.rice-mine" ] && continue
+      case "$rel3" in
+        *.qml|*.js) user_edited "$src/$rel3" "$dst/$rel3" && continue ;;
+      esac
+      rm -f "$dst/$rel3"
+      printf 'removed %s\n' "$rel3" >>"$KEPTF.removed" 2>/dev/null || true
+    done < <(cd "$dst" && find . -mindepth 1 -type f -print0 2>/dev/null)
+    # an empty folder left behind (a folder this version does not ship)
+    while IFS= read -r r3; do
+      [ -n "$r3" ] && rmdir "$dst/$r3" 2>/dev/null || true
+    done < <(cd "$dst" && find . -mindepth 1 -type d 2>/dev/null | sort -r)
+  fi
   # shell.qml last, swapped in whole as well (Quickshell must never read it half written)
   if [ -f "$src/shell.qml" ] && [ "$DRY_RUN" != 1 ]; then
     d="$dst/shell.qml"
@@ -914,8 +939,9 @@ step_configs() {
   has_hypr && task "Keeping your keyboard layout" python3 "$ROOT/bin/hypr-set" kbd-remember
   for d in $(config_dirs); do
     if skip_conf "$d"; then note "$(pretty_dir "$d"): left out"; continue; fi
-    # these two are not installed by the shell: their look only comes when you have them
-    case "$d" in btop|swaync) command -v "$d" >/dev/null 2>&1 || continue ;; esac
+    # Runtime settings are seeded separately, never pruned by copy_tree.
+    # These two are not installed by the shell: their look only comes when you have them
+    case "$d" in rice) continue ;; btop|swaync) command -v "$d" >/dev/null 2>&1 || continue ;; esac
     task "$(pretty_dir "$d")  ->  ~/.config/$d" copy_tree "$ROOT/config/$d" "$HOME/.config/$d"
   done
   # your Settings for Hyprland (layout, gaps, keys ...) are written again over the file the update brought
@@ -952,6 +978,23 @@ settings_dst() {
 }
 settings_sum() { sed -e "s|@HOME@|$HOME|g" -e "s|@USER@|$USER|g" "$1" | sha256sum | cut -c1-16; }
 have_settings() { [ -n "$(find "$ROOT/settings" -type f ! -name '.gitkeep' 2>/dev/null | head -n1)" ]; }
+# V9.8.0: default settings from config/rice/*.json (desktop, look, bar ...) are put in only where the file is not there
+# yet: they are the starting point for a fresh install, never written over or removed on an update (your settings)
+default_settings() {
+  local src="$ROOT/config/rice" f rel dst
+  [ -d "$src" ] || return 0
+  mkdir -p "$HOME/.config/rice"
+  while IFS= read -r -d '' f; do
+    rel="${f#"$src"/}"; dst="$HOME/.config/rice/$rel"
+    [ -e "$dst" ] && continue
+    mkdir -p "$(dirname "$dst")"
+    if grep -qI . "$f" 2>/dev/null; then
+      sed -e "s|@HOME@|$HOME|g" -e "s|@USER@|$USER|g" "$f" >"$dst"
+    else
+      cp -f "$f" "$dst"
+    fi
+  done < <(find "$src" -type f -name '*.json' ! -name '.gitkeep' -print0 2>/dev/null)
+}
 apply_settings() { # apply_settings RES: puts the saved settings in place, writes what it did to RES
   local res="$1" f rel dst new have last key
   : >"$res"
@@ -1322,6 +1365,7 @@ step_finish() {
   task "Removing old backups (keeps the first and the newest two)" prune_backups
   task "Remembering where this copy lives (for updates)" remember_repo
   task "Version V$RICE_LABEL" remember_version
+  task "Default settings (kept if you have yours)" default_settings
   case "$FAMILY" in arch|fedora|gentoo|debian|suse) true ;; *) false ;; esac && task "Power modes (power-profiles-daemon)" ensure_power_modes
   task "Window manager: $(wm_name)" remember_wm
   task "Graphics card (NVIDIA cursor)" write_gpu
@@ -1537,7 +1581,7 @@ if [ "$MODE" = update ] && [ -d "$ROOT/.git" ] && command -v git >/dev/null 2>&1
   PREV_REV="$(git -C "$ROOT" rev-parse -q --verify "v${HAVE_VERSION:-0}^{commit}" 2>/dev/null || git -C "$ROOT" rev-parse -q --verify "v${HAVE_LABEL:-0}^{commit}" 2>/dev/null || true)"
   [ -n "$PREV_REV" ] || PREV_REV="${RICE_PREV_REV:-}"
 fi
-rm -f "$KEPTF"
+rm -f "$KEPTF" "$KEPTF.removed"
 
 if [ "$MODE" = update ]; then
   if ver_newer "$RICE_VERSION" "${HAVE_VERSION:-2.01}"; then
@@ -1548,11 +1592,11 @@ if [ "$MODE" = update ]; then
 fi
 
 if [ "$MODE" = update ]; then
-  WANT=(1 0 0 1 1)
+  WANT=(1 0 0 1 "$TAKE_SETTINGS_ARG")
   [ "$SKIP_PKGS" = 1 ] && WANT[0]=0
   # Gentoo: an update emerges only what is missing (nothing to compile when all is installed)
   case "$FAMILY" in arch|fedora|gentoo|debian|suse) ;; *) WANT[0]=0 ;; esac
-  # an update asks nothing: your configs and settings stay as they are (--use-saved-settings takes the saved ones)
+  # Import snapshots only on install or when the user requests --use-saved-settings.
   MENU_CHOICE=99
 else
 if [ -n "$HAVE_VERSION" ]; then
@@ -1687,6 +1731,11 @@ fi
 if [ "$HAD_INFINITE" = 1 ] && [ ! -e "$HOME/.config/hypr/rice-canvas.lua" ] && id -nG "$USER" 2>/dev/null | tr ' ' '\n' | grep -qx input; then
   info "Infinite Desktop is gone, and it was the only part that needed the input group"
   note "To leave the group:  sudo gpasswd -d $USER input"
+fi
+if [ -s "$KEPTF.removed" ] && [ "$DRY_RUN" != 1 ]; then
+  note "Files of an older version that this one no longer ships were removed ($(wc -l <"$KEPTF.removed" | tr -d ' ')):"
+  sed 's/^removed //' "$KEPTF.removed" | head -10 | sed 's/^/        /'
+  [ "$(wc -l <"$KEPTF.removed")" -gt 10 ] && note "and more in the log"
 fi
 if [ -s "$KEPTF" ] && [ "$DRY_RUN" != 1 ]; then
   warn "You had changed these files, and this version changes them too. The new ones are in; yours are next to them (.rice-mine):"

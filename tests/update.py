@@ -40,7 +40,8 @@ a, b = src.index("sum_of() {"), src.index("# V6.83: the files you had before")
 c, d = src.index("was_there() {"), src.index("# V6.80: a file the installer changes in place")
 e, f = src.index("copy_tree() {"), src.index("missing_cmds() {")
 H = T + "/home"
-put(T + "/copy.sh", '''set -Euo pipefail
+# bash 3.2 (macOS) trips over an empty array under set -u: the test's own shell leaves it off
+put(T + "/copy.sh", '''set -Eo pipefail
 HOME=%s; ROOT=%s; USER=me; DRY_RUN=0; BK=%s/bk; PREV_REV=""; PRE_LIST=/dev/null
 SUMS="$HOME/.config/rice/installed.sums"; KEPTF="$HOME/.cache/rice/kept-edits"
 warn() { echo "$*"; }
@@ -73,6 +74,52 @@ put(Q + "/shell.qml", "two, changed")
 install({"shell.qml": "three", "Bar.qml": "bar 3\n", "Look.qml": "look 1 @HOME@\n", "New.qml": "new\n"})
 ok(read(Q + "/Bar.qml") == "bar 3\n" and not os.path.exists(Q + "/Bar.qml.rice-update"), "a shell that was broken that way is whole again")
 ok(read(Q + "/shell.qml") == "three" and read(Q + "/shell.qml.rice-mine") == "two, changed", "shell.qml too")
+
+# V9.8.0: files the new version no longer ships are taken away; yours (.rice-mine, or a file you changed) stay
+put(Q + "/Old.qml", "old thing")
+put(Q + "/Gone.qml.rice-mine", "my edit")
+put(Q + "/Gone.qml.rice-mine", "my edit")
+put(Q + "/Bar.qml.rice-new", "half")
+put(Q + "/Bar.qml.rice-update", "older")
+put(Q + "/OldDir/Thing.qml", "from another branch")
+install({"shell.qml": "three", "Bar.qml": "bar 3\n", "Look.qml": "look 1 @HOME@\n", "New.qml": "new\n"})
+ok(not os.path.exists(Q + "/Old.qml") and not os.path.exists(Q + "/Gone.qml"), "a file of an older version is removed", str(os.listdir(Q)) + " " + read(H + "/.cache/rice/kept-edits.removed"))
+ok(not os.path.exists(Q + "/OldDir/Thing.qml") and not os.path.exists(Q + "/OldDir"), "and its empty folder too")
+ok(read(Q + "/Gone.qml.rice-mine") == "my edit", "your edit next to a gone file stays")
+ok(not os.path.exists(Q + "/Bar.qml.rice-new") and not os.path.exists(Q + "/Bar.qml.rice-update"), "leftover .rice-new/.rice-update are dropped")
+ok(read(Q + "/New.qml") == "new\n", "files this version ships are in")
+# a file you changed that this version drops stays (you may still want it)
+put(Q + "/Mine.qml", "mine\nmore")
+install({"shell.qml": "three", "Bar.qml": "bar 3\n", "Look.qml": "look 1 @HOME@\n", "New.qml": "new\n", "Mine.qml": "mine\n"})
+put(Q + "/Mine.qml", "mine\nmore")
+install({"shell.qml": "three", "Bar.qml": "bar 3\n", "Look.qml": "look 1 @HOME@\n", "New.qml": "new\n"})
+ok(read(Q + "/Mine.qml") == "mine\nmore", "a file you changed is not removed")
+put(Q + "/Old.qml", "old thing")
+put(Q + "/Old.qml.rice-mine", "mine next to a gone file")
+install({"shell.qml": "three", "Bar.qml": "bar 3\n", "Look.qml": "look 1 @HOME@\n", "New.qml": "new\n"})
+ok(read(Q + "/Old.qml") == "old thing" and read(Q + "/Old.qml.rice-mine") == "mine next to a gone file", "a gone file you have an edit for keeps both")
+# V9.8.0: default settings (config/rice/*.json) go in only where there is none yet; an update never touches yours
+src = open(ROOT + "/install.sh").read()
+a = src.index("default_settings() {")
+b = src.index("apply_settings() {")
+put(T + "/defaults.sh", "set -Eo pipefail\nHOME=%s; ROOT=%s; USER=me\n" % (H, T + "/src") + src[a:b] + "default_settings\n")
+D = T + "/src/config/rice"
+put(D + "/wallpapers-defaults.json", '{"aurora.jpg": {"w": 2560}}')
+put(D + "/desktop.json", '{"widgets": {"clock": {"enabled": true}}}')
+put(H + "/.config/rice/desktop.json", '{"widgets": {"clock": {"enabled": false}}}')
+p = subprocess.run(["bash", T + "/defaults.sh"], capture_output=True, text=True)
+ok(p.returncode == 0 and read(H + "/.config/rice/wallpapers-defaults.json") == '{"aurora.jpg": {"w": 2560}}', "a default setting is put in where it was missing", p.stderr)
+ok(read(H + "/.config/rice/desktop.json") == '{"widgets": {"clock": {"enabled": false}}}', "yours is never overwritten")
+put(D + "/desktop.json", '{"widgets": {}}')
+subprocess.run(["bash", T + "/defaults.sh"], capture_output=True, text=True)
+ok(read(H + "/.config/rice/desktop.json") == '{"widgets": {"clock": {"enabled": false}}}', "an update does not touch it either")
+
+end = src.index("\nelse", src.index("  MENU_CHOICE=99"))
+start = src.rindex('if [ "$MODE" = update ]; then', 0, end)
+plan = 'MODE=update; FAMILY=arch; SKIP_PKGS=1; TAKE_SETTINGS_ARG="$1"\n' + src[start:end] + '\nfi\nprintf "%s" "${WANT[4]}"'
+for flag, label in (("0", "a normal update skips the saved settings"), ("1", "an explicit update can use the saved settings")):
+    p = subprocess.run(["bash", "-c", plan, "_", flag], capture_output=True, text=True)
+    ok(p.returncode == 0 and p.stdout == flag, label, p.stderr)
 
 # ---------- rice-update: back and repair, with a project of three versions ----------
 H = T + "/home2"
