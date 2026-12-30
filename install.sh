@@ -1135,12 +1135,15 @@ step_apps() {
 }
 copy_bins() { local f; for f in "$ROOT"/bin/*; do [ -f "$f" ] && put "$f" "$BIN/$(basename "$f")"; done; return 0; }
 
-# NVIDIA alone: Hyprland draws the cursor itself (a hardware cursor is often invisible there). Nothing else is set:
+# NVIDIA: keep Hyprland cursor handling automatic on current drivers. Nothing else is set:
 # V3.43 also set LIBVA_DRIVER_NAME=nvidia, __GLX_VENDOR_LIBRARY_NAME=nvidia and NVD_BACKEND=direct, and those broke
 # video in Chromium, Brave and Discord (sound but a black picture, GIFs that never play), above all on laptops
 # with Intel or AMD graphics next to the NVIDIA card. This file is written again on every update without them.
 write_gpu() {
   local f="$HOME/.config/hypr/rice-gpu.lua" gpus nv=0 other=0
+  if [ -f "$f" ] && ! grep -Eq 'written by DarkShadow.s Shell|LIBVA_DRIVER_NAME' "$f"; then
+    return 0
+  fi
   # the old file set the video variables: take them out of the session's services now (apps started by
   # Hyprland keep them until you log out once; the summary says so)
   if grep -qs 'LIBVA_DRIVER_NAME' "$f"; then
@@ -1159,17 +1162,22 @@ write_gpu() {
     drv="$(basename "$(readlink -f "/sys/class/drm/${b%%-*}/device/driver" 2>/dev/null)" 2>/dev/null)"
     case "$drv" in nvidia*) nvscreen=1 ;; esac
   done
-  # a software cursor only when NVIDIA drives a screen. A laptop with Intel or AMD graphics next to the NVIDIA
-  # card (a hybrid laptop) draws the desktop on those: a software cursor there only costs smoothness (the
-  # desktop felt like 60 Hz on a 144 Hz screen)
+  # Keep the software fallback on known legacy drivers. On current drivers, the compositor
+  # can use a cursor plane and avoid redrawing the scene just to move the pointer.
+  local driver_major
+  driver_major="$(cut -d. -f1 /sys/module/nvidia/version 2>/dev/null || true)"
   if [ "$nv" = 1 ] && { [ "$other" = 0 ] || [ "$nvscreen" = 1 ]; }; then
     mkdir -p "$HOME/.config/hypr"
-    cat >"$f" <<'LUA'
+    local cursor_mode=0
+    case "$driver_major" in
+      ''|*[!0-9]*) cursor_mode=2 ;;
+      *) [ "$driver_major" -lt 555 ] && cursor_mode=1 ;;
+    esac
+    cat >"$f" <<LUA
 -- written by DarkShadow's Shell for NVIDIA graphics (install.sh)
--- the cursor is drawn in software: with a hardware cursor it can be invisible on NVIDIA
-hl.config({ cursor = { no_hardware_cursors = true } })
+hl.config({ cursor = { no_hardware_cursors = $cursor_mode } })
 LUA
-    echo "NVIDIA drives the screen: software cursor"
+    echo "NVIDIA drives the screen: cursor mode $cursor_mode"
   elif [ "$nv" = 1 ]; then
     rm -f "$f"; echo "hybrid graphics (NVIDIA + Intel/AMD): nothing to change"
   else
