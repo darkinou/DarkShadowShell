@@ -57,6 +57,8 @@ Scope {
     // (the whole edge); the icon size, the room between apps and a shape each app sits on
     readonly property string style: dc.style === "pills" || dc.style === "full" ? dc.style : "floating"
     // the shape every app sits on: Edit mode > Icons (V4.89), else the dock's own (V4.87)
+    readonly property color filledColor: ic && /^#[0-9a-f]{6}$/i.test(ic.fill || "") ? Qt.color(ic.fill) : "transparent"
+    readonly property real symbolScale: Math.max(0.7, Math.min(1.25, Number(ic.symbolSize || 100) / 100))
     readonly property string shape: {
         const s = ic && ic.shape !== undefined ? ic.shape : "auto"
         if (s !== "auto") return s === "none" ? "" : s
@@ -556,6 +558,8 @@ Scope {
                             keys: [modelData.key, modelData.eid, modelData.ename, modelData.tkey]
                             look: dock.look
                             shape: dock.shape
+                            filledColor: dock.filledColor
+                            symbolScale: dock.symbolScale
                             colors: pal
                             hover: appM.containsMouse && dock.mag === 0
                             pressed: appM.pressed

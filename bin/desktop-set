@@ -2,6 +2,7 @@
 import fcntl
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -75,7 +76,7 @@ DEFAULTS = {
              "apps": ([x for x in ["kitty", "org.gnome.Nautilus", "firefox", "spotify", "discord", "steam"] if desktop_id(x)])},
     "lock": {"toolbars": False, "widgets": False, "media": False},
     # the icon pack: a folder name in the icon folders ("" = the system's icon theme)
-    "icons": {"look": "auto", "shape": "auto", "theme": ""},
+    "icons": {"look": "auto", "shape": "auto", "theme": "", "fill": "theme", "symbolSize": 100},
     # the game bar (SUPER + G, Settings > Gaming): how see-through it is and the blur behind it
     "gamebar": {"opacity": 0.9, "blur": True},
     "widgetBlur": True,
@@ -343,7 +344,7 @@ def ensure_shell():
 def main(a):
     if len(a) < 2:
         die("usage: desktop-set state|widget ID on|off|pos ID X Y|geom ID X Y [SCALE] [W H]|wset ID KEY VAL|"
-            "reset-widget ID|edit on|off|toggle|clock KEY VAL|dock KEY VAL|icons look|shape|theme VAL|lock KEY VAL|dock-blur|widgets-blur on|off|gamebar opacity N|blur on|off|widgets-theme shadow|google|outline|widgets-adapt on|off|migrate|layout-put JSON|reset-pos")
+            "reset-widget ID|edit on|off|toggle|clock KEY VAL|dock KEY VAL|icons look|shape|theme|fill|symbolSize VAL|lock KEY VAL|dock-blur|widgets-blur on|off|gamebar opacity N|blur on|off|widgets-theme shadow|google|outline|widgets-adapt on|off|migrate|layout-put JSON|reset-pos")
     cmd = a[1]
     os.makedirs(DIR, exist_ok=True)
     lk = open(LOCK, "w")
@@ -452,8 +453,8 @@ def main(a):
             c[cmd][a[2]] = tobool(a[3])
     elif cmd == "icons":
         # icons look auto|original|tinted|grey|themed|filled|mono | icons shape auto|none|squircle|... | icons theme NAME|none
-        if len(a) < 4 or a[2] not in ("look", "shape", "theme"):
-            die("icons look %s | shape %s | theme NAME|none" % ("|".join(ICON_LOOKS), "|".join(ICON_SHAPES)))
+        if len(a) < 4 or a[2] not in ("look", "shape", "theme", "fill", "symbolSize"):
+            die("icons look %s | shape %s | theme NAME|none | fill #RRGGBB|theme | symbolSize 70-125" % ("|".join(ICON_LOOKS), "|".join(ICON_SHAPES)))
         v = a[3]
         if a[2] == "look" and v not in ICON_LOOKS:
             die("icons look: " + "|".join(ICON_LOOKS))
@@ -463,6 +464,16 @@ def main(a):
             v = "" if v in ("none", "system", "") else v
             if v and (len(v) > 80 or "/" in v or v.startswith(".") or not all(ch.isalnum() or ch in "._+- " for ch in v)):
                 die("icons theme: the name of a folder in ~/.local/share/icons or /usr/share/icons")
+        if a[2] == "fill":
+            if v != "theme" and not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+                die("icons fill: #RRGGBB or theme")
+        if a[2] == "symbolSize":
+            try:
+                v = int(v)
+            except ValueError:
+                die("icons symbolSize: 70-125")
+            if not 70 <= v <= 125:
+                die("icons symbolSize: 70-125")
         c["icons"][a[2]] = v
     elif cmd == "gamebar":
         # gamebar opacity 0.2-1 | gamebar blur on|off
