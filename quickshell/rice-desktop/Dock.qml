@@ -29,7 +29,7 @@ Scope {
         if (!Mon.screen) return false
         const w = Mon.screen.width, h = Mon.screen.height
         const full = style === "full"
-        const length = full ? (vert ? h : w) : (vert ? panel.height : panel.width) - extraSum
+        const length = full ? (vert ? h : w) : list.restLength + 20
         const margin = full ? 0 : 10
         const x = edge === "left" ? margin : edge === "right" ? w - thick - margin : (w - length) / 2
         const y = vert ? (h - length) / 2 : h - thick - margin
@@ -182,7 +182,6 @@ Scope {
     }
     // the full order as Edit mode shows it (the pin and the all-apps button too, even when Settings hides them)
     readonly property var order: mods.indexOf("apps") >= 0 ? mods : (dc.pinButton === true ? ["pin"] : []).concat(["apps"]).concat(mods).concat(dc.appsButton !== false ? ["launcher"] : [])
-    property Item appsBlock: null
     Binding { target: BarSvc; property: "dockShown"; value: dock.on && dock.otherMods.some(function(m) { return m === "network" || m === "bluetooth" || m === "notifications" }) }
 
     // V4.92: magnify under the pointer, like the dock of macOS (Edit mode > Dock: 0 = off .. 100 = twice as big).
@@ -194,15 +193,12 @@ Scope {
     Behavior on hovK { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
     readonly property real range: 2.6 * cell
     property var mf: []                     // how much each app grows (0 .. 1)
-    readonly property real extraSum: { let s = 0; for (let i = 0; i < mf.length; i++) s += mf[i]; return s * cell * mag * hovK }
     function magnifyAt(p) {
-        if (mag <= 0) return
-        if (px === p && mf.length === items.length) return
+        if (px === p) return
         px = p
         magnifyFrame.running = true
     }
-    // The mouse handlers can both report a position. Keep the latest one and
-    // use the same visual update budget as the dock slide.
+    // Use the same visual update budget as the dock slide.
     FrameAnimation {
         id: magnifyFrame
         property double nextFrame: 0
@@ -217,15 +213,12 @@ Scope {
         }
     }
     function updateMagnification() {
-        if (mag <= 0 || !panelItem || !appsBlock) return
+        if (mag <= 0) return
         const n = items.length
-        // where the apps start in the row (whatever is before them does not grow), and the line before them
-        const lead = (vert ? appsBlock.y : appsBlock.x) + (layout.indexOf("apps") > 0 && style !== "pills" ? 1 + gap : 0)
-        // the dock grows to both sides: the pointer is taken back to where it would be on the dock at rest
-        const lr = vert ? list.height : list.width
-        const l0 = lr - extraSum
-        const pl = px - (vert ? panelItem.y + list.y : panelItem.x + list.x)
-        const pr = lr > 0 ? (pl - lr / 2) * (l0 / lr) + l0 / 2 : pl
+        const lead = list.restLayout.appsStart
+        // Map the pointer to the resting row, which does not move when an icon expands.
+        const windowLength = vert ? dockWin.height : dockWin.width
+        const pr = px - (windowLength - list.restLength) / 2
         const out = []
         for (let i = 0; i < n; i++) {
             const c = lead + i * (cell + gap) + cell / 2
@@ -234,7 +227,6 @@ Scope {
         }
         mf = out
     }
-    property Item panelItem: null
 
     function tid(t) { return Icons.appKey(t.appId, t.title) }
     function build() {
@@ -342,9 +334,9 @@ Scope {
         // with magnifying on: room for the apps that grow out of the dock, and a window that keeps its size while they
         // do (it changed with every move of the pointer before it had that room)
         readonly property real popOut: dock.mag > 0 ? Math.ceil(dock.tile * dock.mag) + 8 : 0
-        readonly property real grow: dock.mag > 0 ? Math.ceil(2.2 * dock.cell * dock.mag) : 0
-        readonly property real restWidth: dock.vert ? dock.thick : Math.max(1, list.implicitWidth - dock.extraSum + 20)
-        readonly property real restHeight: dock.vert ? Math.max(1, list.implicitHeight - dock.extraSum + 20) : dock.thick
+        readonly property real grow: dock.mag > 0 ? Math.ceil(dock.range * dock.mag) : 0
+        readonly property real restWidth: dock.vert ? dock.thick : list.restLength + 20
+        readonly property real restHeight: dock.vert ? list.restLength + 20 : dock.thick
         implicitWidth: dock.style === "full" ? (dock.vert ? panel.width + popOut : 0) : (dock.vert ? panel.width + 18 + popOut : restWidth + 24 + grow)
         implicitHeight: dock.style === "full" ? (dock.vert ? 0 : panel.height + popOut) : (dock.vert ? restHeight + 24 + grow : panel.height + 18 + popOut)
         // Keep the edge-to-dock corridor interactive throughout the reveal.
@@ -384,7 +376,7 @@ Scope {
             onPointChanged: if (hovered) track()
             onHoveredChanged: {
                 dock.over = hovered
-                if (hovered) track()
+                if (hovered) { track(); magnifyFrame.running = true }
             }
         }
 
@@ -399,7 +391,6 @@ Scope {
                     else if (dock.autoHide && !edit.open && !dockMouse.containsMouse) hideTimer.restart()
                 }
             }
-            Component.onCompleted: dock.panelItem = panel
             Loader { z: 6; width: parent.width; active: Fest.caps && !panel.bare && !Look.sq && !dock.vert; sourceComponent: SnowCap { r: panel.radius; size: 0.76 } }
             // sits 10 px from its edge; hidden = slid out over that edge
             readonly property real away: (dock.vert ? width : height) + 14
@@ -435,6 +426,26 @@ Scope {
                 id: list
                 anchors.centerIn: parent
                 spacing: dock.gap
+                readonly property var restLayout: {
+                    let end = 0, appsStart = 0, count = 0
+                    for (const part of children) {
+                        if (part.kind === undefined || (part.kind === "music" && !dock.showMedia)) continue
+                        if (count++) end += dock.gap
+                        if (part.kind !== "apps") {
+                            end += dock.vert ? part.height : part.width
+                            continue
+                        }
+                        const left = part.index > 0 && dock.style !== "pills"
+                        const right = part.index < dock.layout.length - 1 && dock.style !== "pills"
+                        const dividers = Number(left) + Number(right)
+                        const slots = dock.items.length + dividers
+                        appsStart = end + (left ? 1 + dock.gap : 0)
+                        end += dock.items.length * dock.cell + dividers + Math.max(0, slots - 1) * dock.gap
+                    }
+                    return { length: end, appsStart }
+                }
+                readonly property real restLength: restLayout.length
+                onRestLayoutChanged: if (dock.over) magnifyFrame.running = true
                 columns: dock.vert ? 1 : 1000
                 horizontalItemAlignment: Grid.AlignHCenter
                 verticalItemAlignment: Grid.AlignVCenter
@@ -449,7 +460,7 @@ Scope {
                         id: part
                         required property string modelData
                         required property int index
-                        Component.onCompleted: { if (modelData === "apps") dock.appsBlock = part; if (!bornT.running) growIn.start() }
+                        Component.onCompleted: if (!bornT.running) growIn.start()
                         NumberAnimation { id: growIn; target: part; property: "scale"; from: 0.3; to: 1; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 2 }
                         sourceComponent: modelData === "pin" ? pinC : (modelData === "apps" ? appsC : (modelData === "music" ? musicC
                                          : (modelData === "launcher" ? launcherC : modC)))

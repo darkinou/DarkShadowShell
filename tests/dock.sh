@@ -60,6 +60,16 @@ HOME="$t/home" "$root/bin/desktop-set" migrate
 HOME="$t/home" "$root/bin/desktop-set" state | python3 -c 'import json, sys; assert json.load(sys.stdin)["dock"]["hideMs"] == 380' || bad "the saved config did not match"
 ok "saved dock timing survives even when it matches the former defaults"
 
+# Magnifying the app delegates must not move the coordinate system or resize the Wayland window.
+magnify="$(sed -n '/^    function updateMagnification()/,/^    }/p' "$dock")"
+if [[ "$magnify" == *'list.restLayout.appsStart'* && "$magnify" == *'windowLength - list.restLength'* ]] &&
+   grep -q 'restWidth: dock.vert ? dock.thick : list.restLength + 20' "$dock" &&
+   grep -q 'restHeight: dock.vert ? list.restLength + 20 : dock.thick' "$dock"; then
+  ok "magnification uses resting geometry for both dock orientations"
+else
+  bad "magnification feeds changes to the layout back into the pointer mapping"
+fi
+
 HOME="$t/home" "$root/bin/desktop-set" icons fill '#3456AB'
 HOME="$t/home" "$root/bin/desktop-set" icons symbolSize 115
 HOME="$t/home" "$root/bin/desktop-set" state | python3 -c 'import json, sys; i = json.load(sys.stdin)["icons"]; assert i["fill"] == "#3456AB" and i["symbolSize"] == 115' || bad "the saved config did not match"
