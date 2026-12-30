@@ -533,11 +533,12 @@ ShellRoot {
         WidgetWindow {
             id: monthWin
             wid: "month"; wc: root.wc("month"); active: root.on("month"); editing: root.editing
-            bw: root.sw; bh: root.sh; cw: 330; ch: 308; defX: 40; defY: 400
+            bw: root.sw; bh: root.sh; cw: 330; ch: monthW.wantH; defX: 40; defY: 400
+            onChChanged: Qt.callLater(monthWin.fit)
             onMoved: function(id, x, y) { root.savePos(id, x, y) }
             Component.onCompleted: root.reg(wid, monthWin)
             Component.onDestruction: root.unreg(wid)
-            MonthWidget { anchors.fill: parent; pal: monthWin.pal; bg: monthWin.bgv; running: monthWin.contentActive }
+            MonthWidget { id: monthW; anchors.fill: parent; pal: monthWin.pal; bg: monthWin.bgv; running: monthWin.contentActive }
         }
     }
     LazyLoader { active: root.on("count")
