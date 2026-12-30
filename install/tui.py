@@ -1132,11 +1132,11 @@ class App:
                 q = n * math.pi / 3
                 for i in range(90):
                     e = i * math.pi / 45
-                    x, y = H * 0.85 * math.cos(e), H * 0.3 * math.sin(e)
-                    d.dot(int(W / 2 + x * math.cos(q) - y * math.sin(q) * 0.6), int(H / 2 + (x * math.sin(q) + y * math.cos(q)) * 0.55), b, 1)
+                    ox, oy = H * 0.85 * math.cos(e), H * 0.3 * math.sin(e)
+                    d.dot(int(W / 2 + ox * math.cos(q) - oy * math.sin(q) * 0.6), int(H / 2 + (ox * math.sin(q) + oy * math.cos(q)) * 0.55), b, 1)
                 e = t * (1.4 + n * 0.3) + n * 2
-                x, y = H * 0.85 * math.cos(e), H * 0.3 * math.sin(e)
-                d.disc(W / 2 + x * math.cos(q) - y * math.sin(q) * 0.6, H / 2 + (x * math.sin(q) + y * math.cos(q)) * 0.55, 1.4, a, 3)
+                ox, oy = H * 0.85 * math.cos(e), H * 0.3 * math.sin(e)
+                d.disc(W / 2 + ox * math.cos(q) - oy * math.sin(q) * 0.6, H / 2 + (ox * math.sin(q) + oy * math.cos(q)) * 0.55, 1.4, a, 3)
             d.disc(W / 2, H / 2, H * 0.13, a, 2)
         elif k == "depth":
             m = lambda i: H * 0.95 - H * 0.6 * max(0, 1 - abs(i - W * 0.5) / (W * 0.33)) - 1.5 * math.sin(i * 0.8)
