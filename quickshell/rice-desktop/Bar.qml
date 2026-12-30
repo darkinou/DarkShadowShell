@@ -41,8 +41,8 @@ PanelWindow {
     property real barK: on ? 1 : 0
     Behavior on barK { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
     // the style asked for; the bar fades and settles into it (sty follows want once the old look has gone)
-    readonly property string want: bc.style === "google" || bc.style === undefined ? "dynamic"
-        : (bc.style === "flat" ? "flow" : ["flow", "islands", "pills", "notch", "floating"].indexOf(bc.style) >= 0 ? bc.style : "dynamic")
+    readonly property string want: bc.style === undefined || bc.style === "" ? "flow"
+        : (bc.style === "google" ? "dynamic" : (bc.style === "flat" ? "flow" : ["flow", "islands", "pills", "notch", "floating"].indexOf(bc.style) >= 0 ? bc.style : "dynamic"))
     property string sty: "dynamic"
     property real swap: 0                       // 0 shown .. 1 gone (while the style changes)
     property bool styReady: false
