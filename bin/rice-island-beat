@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Meter the loudest playback stream belonging to one MPRIS player."""
+from array import array
+import json
+import math
+import os
+from pathlib import Path
+import re
+import selectors
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+
+RATE = 12000
+FPS = 75
+BLOCK_BYTES = RATE // FPS * 2
+SILENT = (0, 0, 0, 0)
+
+
+def command_json(*command):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=2, check=True)
+    return json.loads(result.stdout)["data"] if command[0] == "busctl" else json.loads(result.stdout)
+
+
+def belongs_to(pid, owner):
+    while pid > 1:
+        if pid == owner:
+            return True
+        try:
+            # The command name may contain spaces and parentheses.
+            pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+    return False
+
+
+def player_streams(streams, owner, desktop_entry=""):
+    exact = []
+    same_app = []
+    desktop_entry = desktop_entry.casefold().removesuffix(".desktop")
+    for stream in streams:
+        props = stream.get("properties") or {}
+        role = str(props.get("media.role", "")).lower()
+        if stream.get("corked") or stream.get("mute") or role in ("phone", "communication", "event", "notification"):
+            continue
+        pid = str(props.get("application.process.id", ""))
+        if pid.isdigit() and belongs_to(int(pid), owner):
+            exact.append(stream["index"])
+        elif desktop_entry and desktop_entry in (
+            str(props.get("application.id", "")).casefold().removesuffix(".desktop"),
+            str(props.get("application.process.binary", "")).casefold(),
+        ):
+            same_app.append(stream["index"])
+    # Sandboxed browsers may publish MPRIS and PipeWire from separate processes.
+    return exact or same_app
+
+
+class Meter:
+    def __init__(self):
+        self.low = self.mid = 0.0
+        self.levels = [0.0] * 4
+        self.loudness = 0.0
+        self.bars = SILENT
+        self.updated = float("-inf")
+
+    def frame(self, samples, now):
+        bass = middle = treble = total = 0.0
+        low, mid = self.low, self.mid
+        for sample in samples:
+            low += 0.06 * (sample - low)
+            mid += 0.27 * (sample - mid)
+            total += sample * sample
+            bass += low * low
+            middle += (mid - low) ** 2
+            treble += (sample - mid) ** 2
+        self.low, self.mid = low, mid
+        self.loudness = total / len(samples)
+        self.updated = now
+        meters = (bass, bass * 0.35 + middle, middle * 0.35 + treble, middle * 0.7 + treble * 0.6)
+        for i, power in enumerate(meters):
+            rms = math.sqrt(power / len(samples)) / 32768
+            value = min(1.0, math.sqrt(max(0.0, rms - 0.002) * 4))
+            self.levels[i] = max(value, self.levels[i] * 0.83)
+        self.bars = tuple(round(v * 10) for v in self.levels)
+        return self.bars
+
+
+def loudest(meters, now):
+    current = (meter for meter in meters if now - meter.updated < 0.15)
+    winner = max(current, key=lambda meter: meter.loudness, default=None)
+    return winner.bars if winner else SILENT
+
+
+def read_streams(owner, desktop_entry):
+    with selectors.DefaultSelector() as selector:
+        captures = {}
+
+        def stop_capture(index):
+            process, _, _ = captures.pop(index)
+            selector.unregister(process.stdout)
+            process.stdout.close()
+            process.terminate()
+            try:
+                process.wait(timeout=0.25)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+        def refresh():
+            indices = player_streams(command_json("pactl", "-f", "json", "list", "sink-inputs"), owner, desktop_entry)
+            for index in captures.keys() - set(indices):
+                stop_capture(index)
+            for index in indices:
+                if index in captures:
+                    continue
+                # A monitor follows this sink input only, even when the stream goes away.
+                process = subprocess.Popen(
+                    ["parec", "--raw", f"--monitor-stream={index}",
+                     "--property=node.dont-fallback=true", "--property=node.dont-reconnect=true",
+                     "--format=s16le", "--channels=1", f"--rate={RATE}", "--latency-msec=16"],
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                )
+                captures[index] = (process, bytearray(), Meter())
+                selector.register(process.stdout, selectors.EVENT_READ, index)
+
+        previous = None
+        next_scan = next_frame = time.monotonic()
+        try:
+            while True:
+                now = time.monotonic()
+                if now >= next_scan:
+                    refresh()
+                    if not captures:
+                        return
+                    next_scan = time.monotonic() + 1.5
+
+                for key, _ in selector.select(max(0.0, next_frame - time.monotonic())):
+                    index = key.data
+                    _, buffer, meter = captures[index]
+                    raw = os.read(key.fd, BLOCK_BYTES * 8)
+                    if not raw:
+                        stop_capture(index)
+                        continue
+                    buffer.extend(raw)
+                    complete = len(buffer) // BLOCK_BYTES * BLOCK_BYTES
+                    if complete:
+                        samples = array("h", buffer[complete - BLOCK_BYTES:complete])
+                        del buffer[:complete]
+                        if sys.byteorder != "little":
+                            samples.byteswap()
+                        meter.frame(samples, time.monotonic())
+
+                now = time.monotonic()
+                if now >= next_frame:
+                    levels = loudest((meter for _, _, meter in captures.values()), now)
+                    if levels != previous:
+                        print(*levels, flush=True)
+                        previous = levels
+                    next_frame = now + 1 / FPS
+        finally:
+            for index in list(captures):
+                stop_capture(index)
+
+
+def main(service):
+    if not re.fullmatch(r"org\.mpris\.MediaPlayer2\.[A-Za-z0-9_.-]+", service):
+        return
+    if not all(shutil.which(exe) for exe in ("busctl", "pactl", "parec")):
+        return
+    try:
+        pid = command_json("busctl", "--user", "--json=short", "call", "org.freedesktop.DBus",
+                           "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID", "s", service)
+        owner = int(pid[0] if isinstance(pid, list) else pid)
+        try:
+            desktop = command_json("busctl", "--user", "--json=short", "get-property", service,
+                                   "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2", "DesktopEntry")
+            desktop = desktop[0] if isinstance(desktop, list) and desktop else desktop
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            desktop = ""
+        read_streams(owner, desktop if isinstance(desktop, str) else "")
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        return
+
+
+def stop(signum, frame):
+    raise SystemExit(0)
+
+
+if __name__ == "__main__" and len(sys.argv) == 2:
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        main(sys.argv[1])
+    except (BrokenPipeError, OSError):
+        pass

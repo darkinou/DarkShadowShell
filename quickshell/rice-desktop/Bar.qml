@@ -893,7 +893,7 @@ PanelWindow {
             HoverLine { on: sm2.containsMouse; color: bar.fg }
         }
     }
-    // Music: a note (three small bars dancing while a song plays); a click opens the music card
+    // Music: a note and a playback mark; a click opens the music card
     Component { id: mMusic
         Item { property bool shown: true; width: mu.width; height: bar.barH
             Rectangle {
@@ -913,27 +913,23 @@ PanelWindow {
                 readonly property color ic: wide ? gp.primary : (bar.goo && playing ? gp.inkPrimary : bar.fg)
                 Item {
                     visible: mu.wide; x: 34; width: parent.width - 46; height: parent.height; clip: true
-                    readonly property bool run: mt1.implicitWidth > width
-                    id: mq
-                    Text { id: mt1; anchors.verticalCenter: parent.verticalCenter; text: bar.track; color: gp.inkContainer; font.family: Fonts.main; font.pixelSize: 12; font.weight: Font.Medium
-                        property real go: 0
-                        x: mq.run ? -go * (implicitWidth + 36) : 0
-                        onTextChanged: { go = 0; wait = 1 }
-                        // V9.1.2: 30 steps a second, and it stands still between two runs (it redrew the whole bar on every
-                        // frame of the screen for as long as a song with a long name played)
-                        property real wait: 0
-                        Timer { interval: 33; repeat: true; running: mq.run && mu.wide && bar.on && mu.visible && !Look.calm && mt1.wait <= 0
-                            onTriggered: { const n = mt1.go + 33 / Math.max(4000, mt1.implicitWidth * 26); if (n >= 1) { mt1.go = 0; mt1.wait = 1 } else mt1.go = n } }
-                        Timer { interval: 6000; running: mq.run && mt1.wait > 0; onTriggered: mt1.wait = 0 } }
-                    Text { visible: mq.run; anchors.verticalCenter: parent.verticalCenter; x: mt1.x + mt1.implicitWidth + 36; text: bar.track; color: mt1.color; font: mt1.font }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        elide: Text.ElideRight
+                        text: bar.track
+                        color: gp.inkContainer
+                        font.family: Fonts.main
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
                 }
                 Row { anchors.verticalCenter: parent.verticalCenter; x: mu.wide ? 10 : (parent.width - width) / 2; spacing: 3
                     MIcon { visible: !mu.wide; anchors.verticalCenter: parent.verticalCenter; size: 16; name: "music_note"; glyph: String.fromCodePoint(0xF075A); color: mu.ic }
                     Row { visible: mu.playing; anchors.verticalCenter: parent.verticalCenter; spacing: 2; height: 12
-                        Repeater { model: 3
-                            Rectangle { width: 3; radius: Look.sq ? 0 : (1.5); anchors.bottom: parent.bottom; color: mu.ic
-                                height: 3 + 9 * (muPulse.lv(index))
-                                Pulse { id: muPulse; running: mu.playing } } } }
+                        Repeater { model: [7, 12, 9]
+                            Rectangle { required property int modelData; width: 3; radius: Look.sq ? 0 : 1.5; anchors.bottom: parent.bottom; color: mu.ic
+                                height: modelData } } }
                 }
             }
             MouseArea { id: mum; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Sfx.play("click"); bar.popAt(parent, "music") } }

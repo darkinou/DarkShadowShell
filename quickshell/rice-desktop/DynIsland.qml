@@ -30,6 +30,22 @@ Item {
     readonly property bool dynamic: cfg.island_dynamic !== false
     function on(k) { return dynamic && cfg[k] !== false }
 
+    readonly property bool waveVisible: playing && !ghost && on("island_audio_wave")
+        && visible && bar && bar.shownBar && !Look.calm && !Look.locked && !Look.flat
+        && !(ToplevelManager.activeToplevel && ToplevelManager.activeToplevel.fullscreen)
+    readonly property bool idleBeat: waveVisible && !bar.extra && faceNow === "idle"
+    readonly property bool playerBeat: waveVisible && big && cardMode === "media" && card.t >= 0.99
+    readonly property bool mediaPulse: waveVisible && cardShown && cardMode === "media"
+        && (!playerBeat || IslandBeat.levels.length !== 4)
+    readonly property var pulseLevels: [0, 1, 2, 3].map(i => Math.round(2 + 8 * playbackPulse.lv(i)))
+    Instantiator {
+        model: isl.playerBeat ? 1 : 0
+        delegate: QtObject {
+            Component.onCompleted: IslandBeat.users++
+            Component.onDestruction: IslandBeat.users = Math.max(0, IslandBeat.users - 1)
+        }
+    }
+
     Instantiator { model: isl.visible && isl.cardShown && isl.cardMode === "media" && !Look.locked ? 1 : 0; delegate: QtObject { Component.onCompleted: Player.hold(); Component.onDestruction: Player.release() } }
     readonly property var source: Pipewire.defaultAudioSource
     PwObjectTracker { objects: [isl.source] }
@@ -350,6 +366,7 @@ Item {
                     visible: Player.playing
                     anchors.verticalCenter: parent.verticalCenter
                     h: 14
+                    opacity: beatWindow.visible ? 0 : 1
                 }
                 // V9.6.1: the last hour of the year
                 Rectangle { visible: Moments.soon; anchors.verticalCenter: parent.verticalCenter; width: nyR.implicitWidth + 18; height: isl.bh - 14; radius: Look.sq ? 0 : height / 2; color: isl.pal ? isl.pal.container : "#333"
@@ -697,6 +714,8 @@ Item {
                     PlaybackMark {
                         x: parent.width - 58; y: 22; h: 22; bars: 5
                         visible: Player.playing
+                        levels: !visible || !isl.waveVisible ? []
+                            : isl.mediaPulse ? isl.pulseLevels : IslandBeat.levels
                     }
                     Text { x: 16; y: 110; width: 38; text: Player.clock(Player.pos); color: isl.pal ? isl.pal.dim : "#aaa"; font.family: Fonts.numbers; font.pixelSize: 11 }
                     WavyLine {
@@ -733,6 +752,33 @@ Item {
             }
         }
     }
+
+    // Draw the playback indicator on its own small surface so the blurred bar stays idle.
+    PanelWindow {
+        id: beatWindow
+        screen: isl.bar ? isl.bar.screen : null
+        visible: isl.idleBeat && fIdle.opacity >= 0.99
+            && isl.squeeze === 0 && isl.bar.swap === 0 && Math.abs(isl.bar.slideOffset) < 0.5
+        color: "transparent"
+        anchors { left: true; top: isl.down; bottom: !isl.down }
+        readonly property point mark: {
+            if (!visible || !isl.bar) return Qt.point(0, 0)
+            const x = isl.bar.gap + isl.x + fIdle.x + idleRow.x + idleMark.x
+            const y = isl.y + fIdle.y + idleRow.y + idleMark.y
+            const fromEdge = isl.down ? y : isl.bar.barH - y - idleMark.h
+            return Qt.point(Math.round(x), Math.round(isl.bar.gap + fromEdge))
+        }
+        margins { left: beatWindow.mark.x; top: isl.down ? beatWindow.mark.y : 0; bottom: isl.down ? 0 : beatWindow.mark.y }
+        implicitWidth: Math.ceil(idleMark.width)
+        implicitHeight: idleMark.h
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.namespace: "rice-island-beat"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        mask: Region {}
+        PlaybackMark { h: 14; levels: beatWindow.visible ? isl.pulseLevels : [] }
+    }
+    Pulse { id: playbackPulse; running: beatWindow.visible || isl.mediaPulse; interval: 42; covered: false }
 
     // Only the countdown surface submits new buffers while the notification stays open.
     PanelWindow {
