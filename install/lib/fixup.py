@@ -218,7 +218,9 @@ hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("$HOME/.local/bin/rice-volume mi
         changes.append("hyprland.lua: bar, launcher and volume keys of DarkShadow's Shell (copy: hyprland.lua.bak-bar)")
 
 
-if os.path.isdir(hypr):
+if sys.argv[1:] == ["update"]:
+    wire_blur_profile(os.path.join(hypr, "hyprland.lua"))
+elif os.path.isdir(hypr):
     for f in sorted(os.listdir(hypr)):
         if f.endswith(".lua") and f != "user.lua":
             clamp_lua(os.path.join(hypr, f))
@@ -236,7 +238,8 @@ if os.path.isdir(hypr):
                 changes.append(extra + ": SUPER + L uses the new lock screen")
         except OSError:
             pass
-clamp_json(home + "/.config/rice/hypr.json")
+if sys.argv[1:] != ["update"]:
+    clamp_json(home + "/.config/rice/hypr.json")
 
 for c in changes:
     print(c)

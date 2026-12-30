@@ -976,7 +976,33 @@ step_configs() {
     fi
   fi
 }
-copy_lua() { local f; for f in "$ROOT"/lua/*.lua; do [ -f "$f" ] && put "$f" "$HOME/.config/hypr/$(basename "$f")"; done; return 0; }
+copy_lua() {
+  local f d rel prior current shipped
+  for f in "$ROOT"/lua/*.lua; do
+    [ -f "$f" ] || continue
+    rel=".config/hypr/${f##*/}"
+    d="$HOME/$rel"
+    if [ "$MODE" = update ] && { [ -e "$d" ] || [ -L "$d" ]; }; then
+      [ -f "$d" ] && [ ! -L "$d" ] || continue
+      current="$(sum_of <"$d")"
+      prior="$(installed_sum "$rel")"
+      if [ -z "$prior" ] && [ -n "$PREV_REV" ]; then
+        prior="$(git -C "$ROOT" show "$PREV_REV:lua/${f##*/}" 2>/dev/null |
+          sed -e "s|@HOME@|$HOME|g" -e "s|@USER@|$USER|g" | sum_of)" || prior=""
+      fi
+      # Locally edited add-ons stay active. Untracked files only count as ours if
+      # they already match the shipped file.
+      shipped="$(sed -e "s|@HOME@|$HOME|g" -e "s|@USER@|$USER|g" "$f" | sum_of)"
+      if [ "$current" = "$shipped" ]; then
+        [ "$prior" = "$current" ] || rec_sum "$d" || return 1
+        continue
+      fi
+      [ "$current" = "$prior" ] || continue
+    fi
+    put "$f" "$d" && rec_sum "$d" || return 1
+  done
+  return 0
+}
 
 # ------------------------------------------------------------------ your saved settings
 # settings/ holds what you chose in Settings on the computer that ran ./sync.sh:
@@ -1002,7 +1028,7 @@ default_settings() {
   mkdir -p "$HOME/.config/rice"
   while IFS= read -r -d '' f; do
     rel="${f#"$src"/}"; dst="$HOME/.config/rice/$rel"
-    [ -e "$dst" ] && continue
+    { [ -e "$dst" ] || [ -L "$dst" ]; } && continue
     mkdir -p "$(dirname "$dst")"
     if grep -qI . "$f" 2>/dev/null; then
       sed -e "s|@HOME@|$HOME|g" -e "s|@USER@|$USER|g" "$f" >"$dst"
@@ -1081,6 +1107,7 @@ accent_home() {
     if grep -qs '@define-color accent' "$HOME/.config/waybar/colors.css"; then cp -L "$HOME/.config/waybar/colors.css" "$c"
     else cp "$ROOT/install/colors.css" "$c"; fi
   fi
+  [ "$MODE" = update ] && return 0
   if [ -f "$m" ] && ! grep -q 'rice/colors.css' "$m"; then
     bk_one "$m"
     put "$ROOT/config/matugen/templates/colors.css" "$HOME/.config/matugen/templates/colors.css"
@@ -1105,7 +1132,7 @@ PY
 
 step_apps() {
   local d n
-  task "Turning off what is gone" retire_first
+  [ "$MODE" = update ] || task "Turning off what is gone" retire_first
   task "The accent color of your wallpaper" accent_home
   n="$(find "$ROOT/bin" -maxdepth 1 -type f | wc -l)"
   task "Helper scripts ($n)  ->  ~/.local/bin" copy_bins
@@ -1141,12 +1168,13 @@ step_apps() {
     task "$n  ->  ~/.config/quickshell/$d" copy_tree "$ROOT/quickshell/$d" "$HOME/.config/quickshell/$d"
     [ "$was_on" = 1 ] && T=10 t "$BIN/rice-desktop" restart
   done
-  # V3.38: the dashboard is gone (the bar's island took its place); its old files leave the config too
-  local old
-  for old in Dashboard DashAbout DashControl DashGrid DashHome DashPerf DashTasks DashWalls DCard DRing DSlide WallPreview; do
-    rm -f "$HOME/.config/quickshell/rice-desktop/$old.qml"
-  done
-  rm -f "$HOME/.config/quickshell/rice-settings/DashboardPage.qml" "$HOME/.config/quickshell/rice-settings/DashMini.qml"
+  if [ "$MODE" != update ] && [ "$DRY_RUN" != 1 ]; then
+    local old
+    for old in Dashboard DashAbout DashControl DashGrid DashHome DashPerf DashTasks DashWalls DCard DRing DSlide WallPreview; do
+      rm -f "$HOME/.config/quickshell/rice-desktop/$old.qml"
+    done
+    rm -f "$HOME/.config/quickshell/rice-settings/DashboardPage.qml" "$HOME/.config/quickshell/rice-settings/DashMini.qml"
+  fi
   # V4.85: our own apps in the app menu (Files, Photos, Music, Videos), their icons in the wallpaper's colors
   [ "$DRY_RUN" = 1 ] || { [ -x "$BIN/rice-app" ] && task "Files, Photos, Music and Videos in the app menu" "$BIN/rice-app" install
     # our Files is the file manager (picked, or nothing picked yet): the old one leaves the app menu
@@ -1277,7 +1305,7 @@ patch_colors() {
   [ -f "$c" ] || { echo "no hyprquickpaper, skipped"; return 0; }
   python3 "$ROOT/install/patches/colors-commands.py" "$c"
 }
-fixup() { [ "$DRY_RUN" = 1 ] && return 0; RICE_BK="$BK" python3 "$ROOT/install/lib/fixup.py" >"$1"; }
+fixup() { [ "$DRY_RUN" = 1 ] && return 0; RICE_BK="$BK" python3 "$ROOT/install/lib/fixup.py" "$MODE" >"$1"; }
 # extra cursor themes from GitHub into ~/.local/share/icons (skips the ones you have; offline is fine)
 cursor_packs() { t "$BIN/rice-cursor" get all --missing >"$1" 2>&1; }
 remember_repo() { mkdir -p "$HOME/.config/rice"; echo "$ROOT" >"$HOME/.config/rice/repo"; rm -f "$HOME/.config/rice/private-copy"; }
@@ -1320,6 +1348,21 @@ prune_backups() {
   done <<<"$old"
   return 0
 }
+retire_scene() {
+  [ "$DRY_RUN" = 1 ] && return 0
+  local x
+  # moving wallpapers: the still picture of the one that was on stays as your wallpaper
+  pkill -f "quickshell/rice-scene" 2>/dev/null
+  x="$(cat "$HOME/.cache/hyprquickpaper-current" 2>/dev/null)"
+  case "$x" in
+    "$HOME/.config/quickshell/rice-scene/"*)
+      if [ -f "$x" ]; then
+        mkdir -p "$HOME/Pictures/Wallpapers" && cp "$x" "$HOME/Pictures/Wallpapers/scene-${x##*/}" &&
+          T=60 t "$BIN/rice-walls" set "$HOME/Pictures/Wallpapers/scene-${x##*/}"
+      fi ;;
+  esac
+  return 0
+}
 # REIMAGINED (V8.00): what is gone goes from your computer too. Your own data stays (to-do list, notes, profiles).
 reimagined_cleanup() {
   local x
@@ -1332,18 +1375,7 @@ reimagined_cleanup() {
   [ -x "$BIN/rice-cursor" ] && t "$BIN/rice-cursor" drop-packs
   # the black hole logo in the terminal: the atom took its place
   [ -x "$BIN/rice-look" ] && grep -q '"logo": *"blackhole"' "$HOME/.config/rice/look.json" 2>/dev/null && t "$BIN/rice-look" fetch logo atom
-  # the Christmas theme is gone: DarkShadow, when it was the one in use
-  if [ -x "$BIN/rice-theme" ] && "$BIN/rice-theme" list 2>/dev/null | grep -q '"current": "christmas"'; then T=60 t "$BIN/rice-theme" apply darkshadow; fi
-  # moving wallpapers: the still picture of the one that was on stays as your wallpaper
-  pkill -f "quickshell/rice-scene" 2>/dev/null
-  x="$(cat "$HOME/.cache/hyprquickpaper-current" 2>/dev/null)"
-  case "$x" in
-    "$HOME/.config/quickshell/rice-scene/"*)
-      if [ -f "$x" ]; then
-        mkdir -p "$HOME/Pictures/Wallpapers" && cp "$x" "$HOME/Pictures/Wallpapers/scene-${x##*/}" &&
-          T=60 t "$BIN/rice-walls" set "$HOME/Pictures/Wallpapers/scene-${x##*/}"
-      fi ;;
-  esac
+  retire_scene
   rm -rf "$HOME/.config/quickshell/rice-scene"
   rm -f "$HOME/.config/rice/scene" "$HOME/.cache/rice/slideshow-last" "$HOME/.cache/rice/cava-small.conf" "$HOME/.cache/rice/cava-small.log"
   pkill -f "\.local/bin/rice-walls daemon" 2>/dev/null
@@ -1405,10 +1437,7 @@ refresh_look() {
   t "$BIN/rice-notify" apply
   command -v hyprlock >/dev/null 2>&1 && t "$BIN/rice-lock" apply
   t "$BIN/rice-rofi" apply
-  [ -x "$BIN/rice-bar" ] && t "$BIN/rice-bar" migrate
-  [ -x "$BIN/hypr-set" ] && t "$BIN/hypr-set" gaps-once      # V8.40: more room under the Flow bar, once
-  t "$BIN/rice-hotcorner" apply     # takes the old hot corner blur rule out of your Hyprland config
-  remove_old_parts
+  retire_scene
   [ -x "$BIN/desktop-set" ] && t "$BIN/desktop-set" dock-blur
   return 0
 }
@@ -1423,7 +1452,7 @@ step_finish() {
   case "$FAMILY" in arch|fedora|gentoo|debian|suse) true ;; *) false ;; esac && task "Power modes (power-profiles-daemon)" ensure_power_modes
   task "Window manager: $(wm_name)" remember_wm
   task "Graphics card (NVIDIA cursor)" write_gpu
-  task "Loading the shell's modules in Hyprland" wire_hypr
+  [ "$MODE" = update ] || task "Loading the shell's modules in Hyprland" wire_hypr
   # Infinite Desktop, when you have it: the file it wrote, as this version writes it
   [ -e "$HOME/.config/hypr/rice-canvas.lua" ] && [ -x "$BIN/rice-canvas" ] && T=10 t "$BIN/rice-canvas" refresh
   local fx; fx="$(mktemp)"
@@ -1460,10 +1489,13 @@ step_finish() {
   [ -x "$BIN/rice-effects" ] && task "Blur, transparency and gaming mode" t "$BIN/rice-effects" apply --no-reload
   [ -x "$BIN/rice-minimal" ] && task "Minimal mode" t "$BIN/rice-minimal" apply --no-reload
   [ -x "$BIN/rice-fonts" ] && T=400 task "Fonts: Google Sans Flex & Code, Material Symbols, Nerd Font icons (skips what you have)" t "$BIN/rice-fonts"
-  [ -x "$BIN/font-set" ] && task "Google Sans Flex as the interface font" t "$BIN/font-set" migrate
+  if [ "$MODE" != update ] && [ -x "$BIN/font-set" ]; then
+    task "Google Sans Flex as the interface font" t "$BIN/font-set" migrate
+  fi
   [ -x "$BIN/rice-look" ] && task "Look & Feel: your shell, terminal and fastfetch" t "$BIN/rice-look" apply
   # niri: its config from your settings (after the cursor, blur and gaming mode above, which it reads)
-  if has_niri || grep -qs "generated by rice-niri" "$HOME/.config/niri/config.kdl"; then
+  if grep -qs "generated by rice-niri" "$HOME/.config/niri/config.kdl" ||
+     { has_niri && { [ "$MODE" != update ] || [ ! -e "$HOME/.config/niri/config.kdl" ]; }; }; then
     if command -v niri >/dev/null 2>&1 || [ "$DRY_RUN" = 1 ]; then
       task "niri: keys, borders, corners, animations and blur" t "$BIN/rice-niri" apply
     else
@@ -1471,7 +1503,8 @@ step_finish() {
     fi
   fi
   # MangoWM: the same
-  if has_mango || grep -qs "generated by rice-mango" "$HOME/.config/mango/config.conf"; then
+  if grep -qs "generated by rice-mango" "$HOME/.config/mango/config.conf" ||
+     { has_mango && { [ "$MODE" != update ] || [ ! -e "$HOME/.config/mango/config.conf" ]; }; }; then
     task "MangoWM: keys, borders, corners, animations and blur" t "$BIN/rice-mango" apply --force
   fi
   # the login screen (SDDM): it follows your wallpaper; a fresh install asks whether to use it

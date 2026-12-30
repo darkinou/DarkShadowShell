@@ -54,11 +54,11 @@ ok "the editor switches the two dock flags in one save"
 
 printf '%s\n' '{"dock":{"showMs":140,"hideMs":300}}' >"$t/home/.config/rice/desktop.json"
 HOME="$t/home" "$root/bin/desktop-set" migrate
-HOME="$t/home" "$root/bin/desktop-set" state | python3 -c 'import json, sys; d = json.load(sys.stdin)["dock"]; assert (d["showMs"], d["hideMs"]) == (210, 450)' || bad "the saved config did not match"
+HOME="$t/home" "$root/bin/desktop-set" state | python3 -c 'import json, sys; d = json.load(sys.stdin)["dock"]; assert (d["showMs"], d["hideMs"]) == (140, 300)' || bad "the saved config did not match"
 HOME="$t/home" "$root/bin/desktop-set" dock hideMs 380 >/dev/null
 HOME="$t/home" "$root/bin/desktop-set" migrate
 HOME="$t/home" "$root/bin/desktop-set" state | python3 -c 'import json, sys; assert json.load(sys.stdin)["dock"]["hideMs"] == 380' || bad "the saved config did not match"
-ok "the update stretches the prior defaults and keeps custom dock timing"
+ok "saved dock timing survives even when it matches the former defaults"
 
 HOME="$t/home" "$root/bin/desktop-set" icons fill '#3456AB'
 HOME="$t/home" "$root/bin/desktop-set" icons symbolSize 115

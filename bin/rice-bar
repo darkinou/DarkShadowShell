@@ -90,25 +90,10 @@ def load():
                 c[k] = int(max(RANGES[k][0], min(RANGES[k][1], float(v))))
             except Exception:
                 c[k] = d
-    lay = raw.get("layout", DEFAULT_LAYOUT) if "layout" in raw else DEFAULT_LAYOUT
-    # V4.29: the Music module comes onto your bar once (on the right, first); take it off and it stays off
-    if raw.get("music_added") is not True and isinstance(lay, dict):
-        lay = {z: list(lay.get(z) or []) for z in ("left", "center", "right")}
-        if not any("music" in lay[z] for z in lay):
-            lay["right"].insert(0, "music")
-        c["music_added"] = True
-        c["_migrated"] = True
-    elif raw.get("music_added") is True:
-        c["music_added"] = True
-    c["layout"] = clean_layout(lay)
+    c["layout"] = clean_layout(raw.get("layout", DEFAULT_LAYOUT))
     # V8.10: the Flow bar was the new one, everyone saw it once. V9.9.0: not again: forcing the style on load made
     # every style you picked turn into Flow on the next start (Flow only when bar.json has no style yet)
     c["v"] = raw.get("v", 1) if isinstance(raw.get("v", 1), int) else 1
-    if c.pop("_migrated", False) and raw:
-        try:
-            save(c)
-        except OSError:
-            pass
     return c
 
 

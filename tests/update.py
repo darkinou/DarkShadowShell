@@ -146,7 +146,7 @@ hypr["opts"]["decoration.blur.size"] = 9
 put(hypr_json, json.dumps(hypr))
 migrate_blur()
 ok(json.loads(read(hypr_json))["opts"]["decoration.blur.size"] == 9, "later updates preserve edited blur")
-subprocess.run([sys.executable, ROOT + "/install/lib/fixup.py"], env=hypr_env, check=True,
+subprocess.run([sys.executable, ROOT + "/install/lib/fixup.py", "update"], env=hypr_env, check=True,
                stdout=subprocess.DEVNULL)
 ok(read(hypr_lua).count('"rice-blur-profile"') == 1 and
    read(hypr_lua).index('"rice-blur-profile"') < read(hypr_lua).index('"user"') and
@@ -173,6 +173,55 @@ plan = 'MODE=update; FAMILY=arch; SKIP_PKGS=1; TAKE_SETTINGS_ARG="$1"\n' + src[s
 for flag, label in (("0", "a normal update skips the saved settings"), ("1", "an explicit update can use the saved settings")):
     p = subprocess.run(["bash", "-c", plan, "_", flag], capture_output=True, text=True)
     ok(p.returncode == 0 and p.stdout == flag, label, p.stderr)
+
+# Run the update refresh with representative saved settings from older installs.
+rice_conf = H + "/.config/rice"
+settings_before = {
+    "settings-app.json": '{"accentShape":"flower","cornerScale":0.65,"lang":"pl","motion":"standard"}',
+    "desktop.json": '{"dock":{"showMs":140,"hideMs":300},"icons":{"shape":"diamond","fill":"#123456"}}',
+    "bar.json": '{"style":"pills","layout":{"left":["launcher"],"center":["island"],"right":["tray"]}}',
+    "extras.json": '{"askpass":false,"myOtherSetting":true}',
+    "performance.json": '{"profile":"light"}',
+}
+for name, data in settings_before.items():
+    put(rice_conf + "/" + name, data)
+fake_bin = T + "/refresh-bin"
+os.makedirs(fake_bin)
+for name in ("desktop-set", "rice-bar", "rice-extras"):
+    os.symlink(ROOT + "/bin/" + name, fake_bin + "/" + name)
+put(fake_bin + "/rice-theme", """#!/bin/sh
+echo '{"current": "christmas"}'
+if [ "$1" = apply ]; then echo '{}' >"$HOME/.config/rice/settings-app.json"; fi
+""", True)
+refresh = src[src.index("retire_scene() {"):src.index("# the quiet version of those tasks")]
+refresh += src[src.index("refresh_look() {"):src.index("step_finish() {")]
+subprocess.run(["bash", "-c", 'DRY_RUN=0; t() { [ ! -x "$1" ] || "$@"; }; pkill() { :; };\n'
+                + refresh + '\nrefresh_look\n"$BIN/rice-extras" migrate-askpass'],
+               env=dict(os.environ, HOME=H, BIN=fake_bin), check=True, stdout=subprocess.DEVNULL)
+bar_state = json.loads(subprocess.check_output([fake_bin + "/rice-bar", "state"], env=dict(os.environ, HOME=H)))
+ok(all(read(rice_conf + "/" + name) == data for name, data in settings_before.items())
+   and "music" in bar_state["layout"]["available"],
+   "the update refresh and shell startup preserve Shapes, bar, dock and existing password preferences")
+
+# A normal update can update known shell modules while preserving locally modified or unknown Lua.
+a, b = src.index("copy_lua() {"), src.index("# ------------------------------------------------------------------ your saved settings")
+lua = T + "/src/lua"
+put(lua + "/rice-current.lua", "old shipped add-on\n")
+put(lua + "/rice-edited.lua", "old shipped add-on\n")
+put(lua + "/rice-unknown.lua", "new shipped add-on\n")
+put(hypr_dir + "/rice-unknown.lua", "unknown local add-on\n")
+copy_lua_script = (open(T + "/copy.sh").read().split('subdir="', 1)[0] + src[a:b] + '\ncopy_lua\n')
+p = T + "/copy-lua.sh"
+put(p, "MODE=update\n" + copy_lua_script)
+subprocess.run(["bash", p], check=True)
+put(hypr_dir + "/rice-edited.lua", "my keybinds\n")
+put(lua + "/rice-current.lua", "new shipped add-on\n")
+put(lua + "/rice-edited.lua", "new shipped add-on\n")
+subprocess.run(["bash", p], check=True)
+ok(read(hypr_dir + "/rice-current.lua") == "new shipped add-on\n"
+   and read(hypr_dir + "/rice-edited.lua") == "my keybinds\n"
+   and read(hypr_dir + "/rice-unknown.lua") == "unknown local add-on\n",
+   "the update copies known unmodified Lua add-ons and preserves local ones")
 
 # ---------- rice-update: back and repair, with a project of three versions ----------
 H = T + "/home2"

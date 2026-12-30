@@ -42,7 +42,7 @@ case "${1:-state}" in
   migrate-askpass)
     marker="${F%/*}/extras-askpass-v1"
     [ ! -e "$marker" ] || exit 0
-    if ! grep -Eq '"askpass"[[:space:]]*:[[:space:]]*true' "$F" 2>/dev/null; then
+    if [ ! -e "$F" ] && [ ! -L "$F" ]; then
       if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -x "$HOME/.local/bin/rice-sys" ]; then
         "$HOME/.local/bin/rice-sys" polkit
       fi
