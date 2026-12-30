@@ -1,5 +1,11 @@
 # Changelog
 
+## V9.8.3: safer updates and smoother desktop panels
+- **Updates preserve local files.** Cleanup only removes unchanged files previously installed by the shell. Removed files are backed up.
+- **Hyprland blur defaults are lighter to render.** Custom blur values are kept, and `user.lua` takes precedence over the generated profile.
+- **Island panels reveal with rounded corners.** Playback bars respond to relative audio levels, and notification reveals use fewer frames. The dock's window-aware reveal strip is 8 px wide.
+- **The Shapes picker is available in Settings.** The default shape stays the same.
+
 ## V9.8.2: what you reported
 - **Your wallpaper stays after a restart.** The shell used to put on a different one at every login by itself. Now it does that only when you turn it on: Settings > Wallpaper > **A different wallpaper at every login**. (It is off for everyone after this update. You liked it? Turn it on again there.)
 - **Two screens, and screens on their side** (#105):
