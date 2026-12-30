@@ -511,5 +511,8 @@
 [66, "Your own", "", "A GIF, a video of a few seconds, a picture, or a folder with a Plymouth theme. Click one, drop it here, or write where it is", "section"],
 [66, "How big", "Your own", "Of the height of your screen", "row"],
 [66, "Others on this computer", "", "Plymouth themes from your distribution, or ones you added", "section"],
-[66, "What it changes", "", "It is tried out in a temporary place first. When that fails, nothing on your boot partition was touched", "section"]
+[66, "What it changes", "", "It is tried out in a temporary place first. When that fails, nothing on your boot partition was touched", "section"],
+[67, "Shape library", "", "Click one to make it yours.", "section"],
+[67, "Corners", "", "How round cards, lists, menus, buttons and fields are in Settings.", "section"],
+[67, "Corners", "Corners", "1.0 is the Material 3 look; lower is squarer", "row"]
 ]
