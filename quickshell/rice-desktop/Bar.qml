@@ -593,8 +593,10 @@ PanelWindow {
                     width: bar.traySize; height: bar.barH
                     required property var modelData
                     readonly property string wantedIcon: bar.shownBar ? Icons.src(modelData.icon) : ""
+                    Component.onCompleted: trayIcon.source = wantedIcon
+                    // Coalesce bursts from status icons before they repaint the bar.
                     onWantedIconChanged: if (!iconTick.running) iconTick.start()
-                    Timer { id: iconTick; interval: 16; onTriggered: trayIcon.source = ti.wantedIcon }
+                    Timer { id: iconTick; interval: 125; onTriggered: trayIcon.source = ti.wantedIcon }
                     Image {
                         id: trayIcon
                         anchors.centerIn: parent

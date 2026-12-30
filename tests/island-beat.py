@@ -27,6 +27,12 @@ with patch.object(module, "belongs_to", side_effect=lambda pid, owner: pid in (o
     assert module.player_streams(streams + [browser], 100, "org.mozilla.firefox") == [10]
     assert module.player_streams(streams + [{"index": 22, "properties": {"application.process.id": "101"}}], 100) == [10, 22]
 
+assert module.sink_monitors([
+    {"index": 1, "name": "speakers", "monitor_source": "speakers-output.monitor"},
+    {"index": 2, "name": "headset", "monitor_source": 4},
+    {"index": 3},
+]) == {1: "speakers-output.monitor", 2: "headset.monitor"}
+
 meter = module.Meter()
 silent = [0] * (module.BLOCK_BYTES // 2)
 assert meter.frame(silent, 0) == (0, 0, 0, 0)

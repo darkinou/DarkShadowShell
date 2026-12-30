@@ -40,8 +40,15 @@ ok("implicitHeight: unifiedCards ? fullH" in bar and "parent: bar.mergeCards" no
    "an island can use the full surface without moving it into a new window on open")
 for file in ("BarPop.qml", "DynIsland.qml"):
     s = read(file)
-    ok("clip: true" in s and "joinSpan > 0 ? 1 :" in s and "P.islandWidth" in s and "P.islandHeight" in s,
+    ok("CardReveal {" in s and "joinSpan > 0 ? 1 :" in s and "P.islandWidth" in s and "P.islandHeight" in s,
        file + " reveals its full-size content inside the growing island")
+reveal = read("CardReveal.qml")
+ok("path: reveal.glass.cardPath" in reveal and "clip: true" in reveal
+   and "layer.enabled: reveal.rounding" in reveal,
+   "the reveal clips to the glass outline and releases the mask afterwards")
+ok("onWantedIconChanged: if (!iconTick.running) iconTick.start()" in bar
+   and "interval: 125; onTriggered: trayIcon.source = ti.wantedIcon" in bar,
+   "bursts of tray icon changes are coalesced before repainting the bar")
 island = read("DynIsland.qml")
 ok("playerBeat: waveVisible" in island and 'big && cardMode === "media" && card.t >= 0.99' in island
    and "model: isl.meterVisible ? 1 : 0" in island and "users > 0 && Player.playing" in read("IslandBeat.qml")
@@ -52,7 +59,7 @@ ok("playerBeat: waveVisible" in island and 'big && cardMode === "media" && card.
    and 'idleBeat: waveVisible && !bar.extra && faceNow === "idle"\n' in island,
    "both playback meters share sampled levels and draw on their own small surfaces")
 ok('(pinned || hoverOpen) && !ghost' in island and 'isl.hovering && !isl.bar.cardOpen' in island
-   and '1 - P.smooth(card.t)' in island and 'card.height - jt.revealInset' in island,
+   and '1 - P.smooth(card.t)' in island and 'rounding: card.joinSpan > 0 && card.t < 0.999' in island,
    "the player can reveal when idle, with rounded corners throughout the transition")
 ok("running: mc.running && mc.open && mc.loading" in read("MusicCardWidget.qml"),
    "the desktop lyric spinner only runs while the lyrics are open")
@@ -69,7 +76,7 @@ ok('WlrLayershell.namespace: "rice-island-countdown"' in island
 pour = read("Pour.qml")
 ok("parent: pw.joined ? pw.bar.cardRoot" in pour and "joined ? P.islandWidth(t, startW)" in pour
    and "Region { item: hitGame }" in bar and "Math.max(460, reservedGameRoom)" in bar
-   and "if (joined) bar.reservedGameRoom = Math.max" in pour,
+   and "if (joined) bar.reservedGameRoom = Math.max" in pour and "CardReveal {" in pour,
    "the game panel uses the bar surface, island motion and input region when joined")
 ok("compactMotion ? Item.Center" in m3 and "compactMotion ? 1 : m3.soft" in m3,
    "the launcher settles gently with its configured surface opacity")

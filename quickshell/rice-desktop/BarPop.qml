@@ -207,19 +207,15 @@ Item {
             stitchShoulders: true
             revealRounding: pop.joinSpan > 0 ? 1 - P.smooth(pop.t) : 0; progress: P.clamp(pop.t / (pop.joinSpan || 0.6)) }
         MouseArea { anchors.fill: parent }        // clicks inside do not fall through to the desktop
-        Item {
-            id: reveal
-            x: jt.revealInset
-            y: pop.down ? 0 : jt.revealInset
-            width: Math.max(0, shape.width - 2 * x)
-            height: Math.max(0, shape.height - jt.revealInset)
-            clip: true
+        CardReveal {
+            glass: jt
+            rounding: pop.hug && pop.joinSpan > 0 && pop.t < 0.999 && !Look.sq
             // For an island, reveal the page in its final position at natural size.
             // Only the growing viewport changes. Other bar styles keep their existing motion.
             Item {
                 id: content
-                x: (pop.joinSpan > 0 ? -shape.x : (shape.width - width) / 2) - reveal.x
-                y: (pop.down ? 0 : shape.height - height) - reveal.y
+                x: pop.joinSpan > 0 ? -shape.x : (shape.width - width) / 2
+                y: pop.down ? 0 : shape.height - height
                 width: pop.width; height: pop.height
                 opacity: pop.joinSpan > 0 ? 1 : P.seen(pop.kw, pop.kh, pop.pours, Look.broad)
                 scale: pop.joinSpan > 0 ? 1 : pop.fit

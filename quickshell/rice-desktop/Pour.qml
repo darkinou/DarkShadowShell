@@ -137,6 +137,7 @@ PanelWindow {
             down: !pw.up
             grows: pw.hug && pw.bar.notch
             roundedJoin: pw.joinSpan > 0
+            revealRounding: pw.joined ? 1 - P.smooth(pw.t) : 0
             progress: P.clamp(pw.t / (pw.joinSpan || 0.6))
         }
         Pourer {
@@ -149,8 +150,9 @@ PanelWindow {
             joint: joint
         }
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
-        Item {
-            anchors.fill: parent; clip: true
+        CardReveal {
+            glass: joint
+            rounding: pw.joined && pw.t < 0.999 && !Look.sq
             Item {
                 id: hold
                 x: pw.joined ? shape.leftOf(width) - shape.x : (shape.width - width) / 2; y: pw.up ? shape.height - height : 0

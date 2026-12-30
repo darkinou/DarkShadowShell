@@ -58,6 +58,18 @@ def player_streams(streams, owner, desktop_entry=""):
     return exact or same_app
 
 
+def sink_monitors(sinks):
+    monitors = {}
+    for sink in sinks:
+        # pactl versions can report the monitor as an index or a name.
+        monitor = sink.get("monitor_source_name") or sink.get("monitor_source")
+        if isinstance(monitor, str) and monitor and monitor != "n/a" and not monitor.isdecimal():
+            monitors[sink["index"]] = monitor
+        elif sink.get("name"):
+            monitors[sink["index"]] = sink["name"] + ".monitor"
+    return monitors
+
+
 class Meter:
     def __init__(self):
         self.low = self.mid = self.high = 0.0
@@ -101,7 +113,7 @@ def read_streams(owner, desktop_entry):
         captures = {}
 
         def stop_capture(index):
-            process, _, _ = captures.pop(index)
+            process, _, _, _ = captures.pop(index)
             selector.unregister(process.stdout)
             process.stdout.close()
             process.terminate()
@@ -112,20 +124,30 @@ def read_streams(owner, desktop_entry):
                 process.wait()
 
         def refresh():
-            indices = player_streams(command_json("pactl", "-f", "json", "list", "sink-inputs"), owner, desktop_entry)
-            for index in captures.keys() - set(indices):
-                stop_capture(index)
-            for index in indices:
-                if index in captures:
+            streams = command_json("pactl", "-f", "json", "list", "sink-inputs")
+            indices = player_streams(streams, owner, desktop_entry)
+            outputs = {stream["index"]: stream["sink"] for stream in streams
+                       if stream["index"] in indices and stream.get("sink") is not None}
+            for index in list(captures):
+                if outputs.get(index) != captures[index][3]:
+                    stop_capture(index)
+            pending = outputs.keys() - captures.keys()
+            if not pending:
+                return
+            monitors = sink_monitors(command_json("pactl", "-f", "json", "list", "sinks"))
+            for index in pending:
+                sink = outputs[index]
+                monitor = monitors.get(sink)
+                if not monitor:
                     continue
-                # A monitor follows this sink input only, even when the stream goes away.
+                # Pin the stream to its output monitor, even when the default input is a microphone.
                 process = subprocess.Popen(
-                    ["parec", "--raw", f"--monitor-stream={index}",
+                    ["parec", "--raw", f"--device={monitor}", f"--monitor-stream={index}",
                      "--property=node.dont-fallback=true", "--property=node.dont-reconnect=true",
                      "--format=s16le", "--channels=1", f"--rate={RATE}", "--latency-msec=16"],
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 )
-                captures[index] = (process, bytearray(), Meter())
+                captures[index] = (process, bytearray(), Meter(), sink)
                 selector.register(process.stdout, selectors.EVENT_READ, index)
 
         previous = None
@@ -141,7 +163,7 @@ def read_streams(owner, desktop_entry):
 
                 for key, _ in selector.select(max(0.0, next_frame - time.monotonic())):
                     index = key.data
-                    _, buffer, meter = captures[index]
+                    _, buffer, meter, _ = captures[index]
                     raw = os.read(key.fd, BLOCK_BYTES * 8)
                     if not raw:
                         stop_capture(index)
@@ -157,7 +179,7 @@ def read_streams(owner, desktop_entry):
 
                 now = time.monotonic()
                 if now >= next_frame:
-                    levels = loudest((meter for _, _, meter in captures.values()), now)
+                    levels = loudest((meter for _, _, meter, _ in captures.values()), now)
                     if levels != previous:
                         print(*levels, flush=True)
                         previous = levels

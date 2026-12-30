@@ -64,10 +64,10 @@ Item {
     readonly property real tr: mine(sr, er)
     readonly property real nl: Math.max(0, hl)
     readonly property real nr: Math.min(width, hr)
-    readonly property real revealInset: roundedJoin ? Math.min(8, bend) * revealRounding : 0
     readonly property real bl: bend * (1 - wallL)
     readonly property real br: bend * (1 - wallR)
 
+    readonly property string cardPath: contour(bg)
     readonly property var skin: [bg, neckRect, leftEar, rightEar, leftWall, rightWall]
 
     component Outline: Item {
@@ -135,7 +135,7 @@ Item {
             strokeWidth: -1
             PathSvg {
                 path: j.skin.filter(p => p.visible && p.width > 0.01 && p.height > 0.01)
-                    .map(p => j.contour(p)).join("")
+                    .map(p => p === bg ? j.cardPath : j.contour(p)).join("")
             }
         }
     }

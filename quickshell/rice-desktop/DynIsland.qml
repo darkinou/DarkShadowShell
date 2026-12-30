@@ -647,16 +647,13 @@ Item {
                 progress: P.clamp(card.t / (card.joinSpan || 0.6))
                 wallL: 0; wallR: 0 }
             HoverHandler { id: hovC }
-            Item {
-              id: reveal
-              x: jt.revealInset; y: isl.down ? 0 : jt.revealInset
-              width: Math.max(0, card.width - 2 * x)
-              height: Math.max(0, card.height - jt.revealInset)
-              clip: true
+            CardReveal {
+              glass: jt
+              rounding: card.joinSpan > 0 && card.t < 0.999 && !Look.sq
               Item {
                 id: hold
-                x: (card.joinSpan > 0 ? card.leftFor(width) - card.x : (card.width - width) / 2) - reveal.x
-                y: (isl.down ? 0 : card.height - height) - reveal.y
+                x: card.joinSpan > 0 ? card.leftFor(width) - card.x : (card.width - width) / 2
+                y: isl.down ? 0 : card.height - height
                 width: card.cwA; height: card.chA
                 opacity: card.joinSpan > 0 ? 1 : P.seen(card.kw, card.kh, card.out, Look.broad)
                 scale: card.joinSpan > 0 ? 1 : card.fit
@@ -799,8 +796,8 @@ Item {
         meter: media.item ? media.item.meter : null
         visible: isl.playerBeat && meter !== null && media.item.opacity >= 0.99
             && isl.bar.swap === 0 && Math.abs(isl.bar.slideOffset) < 0.5
-        barX: meter ? isl.x + card.x + reveal.x + hold.x + media.x + media.item.x + meter.x : 0
-        barY: meter ? isl.y + card.y + reveal.y + hold.y + media.y + media.item.y + meter.y : 0
+        barX: meter ? isl.x + card.x + hold.x + media.x + media.item.x + meter.x : 0
+        barY: meter ? isl.y + card.y + hold.y + media.y + media.item.y + meter.y : 0
         WlrLayershell.namespace: "rice-island-player-beat"
     }
 
@@ -843,8 +840,8 @@ Item {
         anchors { left: true; top: isl.down; bottom: !isl.down }
         readonly property point mark: {
             if (!visible || !notice.item) return Qt.point(0, 0)
-            const x = isl.bar.gap + isl.x + card.x + reveal.x + hold.x + notice.x + notice.item.x + 74
-            const y = isl.y + card.y + reveal.y + hold.y + notice.y + notice.item.y + notice.item.height - 22
+            const x = isl.bar.gap + isl.x + card.x + hold.x + notice.x + notice.item.x + 74
+            const y = isl.y + card.y + hold.y + notice.y + notice.item.y + notice.item.height - 22
             return Qt.point(Math.round(x), Math.round(isl.bar.gap + (isl.down ? y : isl.bh - y - implicitHeight)))
         }
         margins { left: noteMeter.mark.x; top: isl.down ? noteMeter.mark.y : 0; bottom: isl.down ? 0 : noteMeter.mark.y }
