@@ -397,6 +397,13 @@ ShellRoot {
     Binding { target: Look; property: "covered"; value: root.covered }
     // V9.8.1: the bar and the island keep running while the lock screen is up, but nothing behind it is seen
     Binding { target: Look; property: "locked"; value: root.locked }
+    // the video wallpaper stops while a window covers the desktop and while the lock screen is up: mpvpaper's
+    // pause only listens to fullscreen windows, so a maximized one kept it playing behind the glass
+    // (Wm.told: the compositor's own fullscreen pause is enough there)
+    // (the handler is named for the property of the shell: a Binding on Look.covered fires no onCoveredChanged here)
+    onCoveredChanged: { if (Wm.told || Wm.mango || covered === vidPaused) return; vidPaused = covered; vidT.restart() }
+    property bool vidPaused: false
+    Timer { id: vidT; interval: 250; onTriggered: Quickshell.execDetached(["bash", "-c", "p=\"$HOME/.local/bin/rice-walls\"; [ -x \"$p\" ] && \"$p\" pause " + (root.vidPaused ? "on" : "off") + " >/dev/null 2>&1"]) }
     Process {
         id: busyProc
         command: [root.home + "/.local/bin/rice-watch", root.widgetOutput, "--rects", "--dock", root.dockOutput]
