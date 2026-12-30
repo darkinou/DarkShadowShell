@@ -145,8 +145,9 @@ def lua_text(c):
     # everything else of the shell that lets something through. ignore_alpha: parts more see-through than this are not
     # blurred (shadows, and the light dim some of them put over the whole screen)
     for ns, ia in SHELL_BLUR:
+        own_motion = "    no_anim = true,\n" if ns == "rice-bar" else ""
         out.append('hl.layer_rule({\n    name  = "%s-blur",\n    match = { namespace = "%s" },\n'
-                   '    blur = true,\n    ignore_alpha = %s,\n})\n' % (ns, ns, ia))
+                   '    blur = true,\n    ignore_alpha = %s,\n%s})\n' % (ns, ns, ia, own_motion))
     return "".join(out)
 
 

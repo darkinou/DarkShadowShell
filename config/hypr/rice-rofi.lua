@@ -10,6 +10,7 @@ hl.layer_rule({
     match = { namespace = "rice-bar" },
     blur = true,
     ignore_alpha = 0.25,
+    no_anim = true,
 })
 hl.layer_rule({
     name  = "rice-walls-blur",

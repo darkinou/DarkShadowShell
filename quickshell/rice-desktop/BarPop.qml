@@ -15,6 +15,7 @@ import "pour.js" as P
 // It closes with Esc, a click outside or the same module again.
 Item {
     id: pop
+    property var ownerBar: null
     property var pal: null
     property string kind: ""
     property real ax: 0
@@ -22,16 +23,25 @@ Item {
     property real areaW: 1920
     property bool open: false
     property bool hug: false
-    property color hugFill: "#141414"
+    // the surface of the panels (the control center, the clipboard, the desktop menu): the same see-through glass, with
+    // the same tiles on it, everywhere the cards of the bar are made; `cp` is the palette of the bar's cards.
+    // (plain properties: Bar.qml sets them per bar style; a readonly alias cannot be assigned from outside)
+    property color hugFill: pal ? pal.surface : "#141414"
+    property color edge: pal ? pal.line : Look.veil(0.06)
     // V9.1.7: the part of the bar it grows out of (Bar.qml: hostAt), the room between the two, a notch that opens for it, and
     // whether the ends of the bar are the edges of the screen
     property var hostOf: null
     property var host: null
+    property var controlPage: null
     property real neckH: 0
     property bool grows: false
     property bool wall: true
     readonly property alias joint: jt
     readonly property Item look: hug ? jt : bg          // what is drawn behind it (NiriBlur.qml)
+    // the whole card at rest, in the bar's coordinates (the bar puts its blur and its holes there)
+    readonly property var rect: QtObject { readonly property real x: pop.x + shape.x; readonly property real y: pop.y + shape.y; readonly property real width: shape.width; readonly property real height: shape.height }
+    // where the card comes out of the bar: the part of the bar it stands on
+    readonly property var hostItem: QtObject { readonly property real hx: pop.host ? pop.host.hx : pop.ax - pop.fromW / 2; readonly property real hw: pop.host ? pop.host.hw : pop.fromW; readonly property real hr: pop.host ? pop.host.hr : pop.fromW / 2 }
     property var wx: null                       // the weather (the bar fetches it)
     property var st: ({})                       // the numbers (the bar reads them)
     property var sink: null                     // the speakers
@@ -52,18 +62,25 @@ Item {
         battery: [["battery_full", Tr.t("Battery")], ["bolt", Tr.t("Power")], ["mouse", Tr.t("Devices")]],
         power: []
     })
-    function cardW(k) { return k === "music" ? 420 : (k === "system" || k === "bluetooth" || k === "wifi" ? 400 : (k === "sound" ? 390 : 372)) }
+    function cardW(k) { return k === "control" ? Math.min(580, areaW - 16) : k === "music" ? 420 : (k === "system" || k === "bluetooth" || k === "wifi" ? 400 : (k === "sound" ? 390 : 372)) }
 
     // the two that take turns
     property Item leaf: la
+    readonly property Item controlLeaf: (open || t > 0.01)
+        ? (la.kind === "control" ? la : lb.kind === "control" ? lb : null) : null
     readonly property int glide: Look.ms(420)
     property var later: null                    // [kind, x, fromW]: it folds first and opens there
     function toggle(k, x) {
         if (open && (later ? later[0] : kind) === k) { close(); return }
-        if (open && t > 0.25) {
-            if (Math.abs(x - ax) > areaW * 0.4 || (hostOf && hostOf(x) !== host)) { later = [k, x, fromW]; fold.restart(); return }
+        const sharedSwitch = k === "control" || kind === "control"
+            || (k === "wifi" && kind === "power") || (k === "power" && kind === "wifi")
+        if (open && (t > 0.25 || sharedSwitch)) {
+            const nextHost = hostOf ? hostOf(x) : null
+            if (!sharedSwitch && (Math.abs(x - ax) > areaW * 0.4 || nextHost !== host)) {
+                later = [k, x, fromW]; tAnim.stop(); turn(false); folding = true; fold.start(); return
+            }
+            if (sharedSwitch) host = nextHost
             // the next one comes in from the side it is on
-            Look.hush(480)
             const dir = x >= ax ? 1 : -1, was = leaf, next = leaf === la ? lb : la
             next.kind = k; next.put(dir)
             leaf = next; kind = k; ax = x
@@ -81,31 +98,46 @@ Item {
         if (open) { tAnim.stop(); folding = false; t = 0; tAnim.to = 1; tAnim.duration = Look.ms(480); tAnim.start() } else open = true
     }
     function close() { later = null; fold.stop(); open = false; folding = false }
-    SequentialAnimation {
+    SampledMotion {
         id: fold
-        ScriptAction { script: { tAnim.stop(); pop.t = P.turn(pop.t, false, pop.give); pop.folding = true } }
-        NumberAnimation { target: pop; property: "t"; to: 0.02; duration: Look.ms(200) }
-        ScriptAction { script: { const l = pop.later; pop.later = null; if (l && pop.open) { pop.fromW = l[2]; pop.start(l[0], l[1]) } } }
+        target: pop
+        property: "t"
+        to: 0.02
+        duration: Look.ms(200)
+        onFinished: {
+            const next = pop.later
+            pop.later = null
+            if (next && pop.open) {
+                pop.fromW = next[2]
+                pop.start(next[0], next[1])
+            }
+        }
     }
 
     // the module it grows out of: its width on the bar and the bar's height
     property real fromW: 60
     property real barH: 38
     property real t: 0
+    property real joinSpan: 0
+    function turn(out) {
+        if (joinSpan === 0 && t > 0) t = P.turn(t, out, give)
+    }
     onOpenChanged: {
-        Look.hush(open ? 560 : 360); tAnim.stop()
-        if (t > 0.01) t = P.turn(t, open, give)
+        tAnim.stop()
+        turn(open)
         tAnim.to = open ? 1 : 0; tAnim.duration = Math.max(1, open ? Look.ms(480) * (1 - t) : Look.ms(280) * t); tAnim.start()
     }
-    NumberAnimation { id: tAnim; target: pop; property: "t"; easing.type: Easing.Linear }
+    SampledMotion { id: tAnim; target: pop; property: "t"; easing.type: Easing.Linear }
     visible: t > 0.01
     // it pours (pour.js): down out of the module and out to both sides, and it settles with a little give
     readonly property real give: Math.min(1.3, 0.8 * Look.give)
     property bool folding: false
     readonly property bool pours: open && !folding
-    readonly property real part: Math.min(0.97, Math.max(fromW / width, 0.38 + 0.62 * Look.broad))
-    readonly property real kh: P.high(t, pours, give)
-    readonly property real kw: P.wide(t, pours, give, part)          // of its full width
+    readonly property real originW: host && host.mods && host.mods.length > 1 ? fromW : host ? host.hw : fromW
+    readonly property real part: joinSpan > 0 && host ? P.islandPart(width, host.hw, originW)
+        : Math.min(0.97, Math.max(fromW / width, 0.38 + 0.62 * Look.broad))
+    readonly property real kh: joinSpan > 0 ? P.islandHeight(t) : P.high(t, pours, give)
+    readonly property real kw: joinSpan > 0 ? P.islandWidth(t, part) : P.wide(t, pours, give, part)          // of its full width
     readonly property real fit: P.fit(kw, kh, Look.broad)
     readonly property real k1: Math.max(0, Math.min(1, t))
 
@@ -114,7 +146,7 @@ Item {
     width: cardW(kind)
     Behavior on width { enabled: pop.t > 0.5; NumberAnimation { duration: pop.glide; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
     height: leaf.want
-    Behavior on height { enabled: pop.t > 0.5; NumberAnimation { duration: pop.glide; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
+    Behavior on height { enabled: pop.t > (pop.joinSpan > 0 ? 0.01 : 0.5); NumberAnimation { duration: pop.glide; easing.type: Easing.BezierSpline; easing.bezierCurve: Look.emph } }
     // near a side of the screen a card of the Flow bar goes right to it (a narrow arch was left between its corner and
     // the bar's): that side has no corner of its own, and the screen's rounding goes on under the card
     property bool moving: true
@@ -148,7 +180,7 @@ Item {
 
     property real edgeAt: NaN                   // beside a side bar: it grows out of here (within the card)
     readonly property real cx: isNaN(edgeAt) ? gx - x : edgeAt
-    readonly property real w: Math.max(20, width * kw)
+    readonly property real w: Math.max(20, width * kw - 2 * P.joinInset(host, t, joinSpan))
     readonly property real h: Math.max(0, height * kh)
     Item {
         id: shape
@@ -164,22 +196,27 @@ Item {
             anchors.fill: parent
             visible: !pop.hug
             radius: Look.sq ? 0 : Math.min(height / 2, width / 2, 28)
-            color: pop.pal ? pop.pal.surface : "#141414"
-            border.width: 1; border.color: pop.pal ? pop.pal.line : Look.veil(0.06)
+            color: pop.hugFill
+            border.width: 1; border.color: pop.edge
             Frame { visible: Look.sq && Look.frameIn > 0 }
         }
-        Joint { id: jt; anchors.fill: parent; visible: pop.hug; fill: pop.hugFill; down: pop.down; host: pop.hug ? pop.host : null; at: pop.x + shape.x
-            neckH: pop.neckH; grows: pop.grows; wallL: pop.nearL; wallR: pop.nearR }
+        Joint { id: jt; anchors.fill: parent;
+            visible: pop.hug; fill: pop.hugFill; down: pop.down; at: pop.x + shape.x
+            neckH: pop.neckH; grows: pop.grows; wallL: pop.nearL; wallR: pop.nearR
+            host: pop.hug ? pop.host : null; roundedJoin: pop.joinSpan > 0; progress: P.clamp(pop.t / (pop.joinSpan || 0.6)) }
         MouseArea { anchors.fill: parent }        // clicks inside do not fall through to the desktop
         Item {
             anchors.fill: parent
             clip: true
-            // the content is as big as the shape has room for, so nothing of it is ever cut off
+            // For an island, reveal the page in its final position at natural size.
+            // Only the growing viewport changes. Other bar styles keep their existing motion.
             Item {
                 id: content
-                x: (shape.width - width) / 2; y: pop.down ? 0 : shape.height - height
+                x: pop.joinSpan > 0 ? -shape.x : (shape.width - width) / 2
+                y: pop.down ? 0 : shape.height - height
                 width: pop.width; height: pop.height
-                opacity: P.seen(pop.kw, pop.kh, pop.pours, Look.broad); scale: pop.fit
+                opacity: pop.joinSpan > 0 ? 1 : P.seen(pop.kw, pop.kh, pop.pours, Look.broad)
+                scale: pop.joinSpan > 0 ? 1 : pop.fit
                 transformOrigin: pop.down ? Item.Top : Item.Bottom
                 CardLeaf { id: la; pop: pop }
                 CardLeaf { id: lb; pop: pop; off: 1 }
