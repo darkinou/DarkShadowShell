@@ -141,6 +141,8 @@ BIN="$HOME/.local/bin"
 SUDO_PID=""
 cleanup() { [ -n "$SUDO_PID" ] && kill "$SUDO_PID" 2>/dev/null; rm -f "${PKG_SPLIT:-}" "${PRE_LIST:-}"; show_cursor; }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 # one installer at a time: two of them write the same staging files, checksums and backups.
 # A GUI update holds rice-update's lock and passes RICE_UPDATE_LOCK=1, so its child is not stopped by this one.
 if [ "$DRY_RUN" != 1 ] && [ "${RICE_UPDATE_LOCK:-0}" != 1 ]; then
@@ -1794,13 +1796,13 @@ note "Full log: $LOG"
 printf '\n'
 # the welcome intro (once): night falls, the moon draws itself in, then Settings opens with a short tour.
 # After a new install it plays at the next login (Hyprland starts it), so offer a reboot.
-# After an update inside Hyprland it plays right away, if it has not been seen yet.
 intro_pending=0
 [ -x "$BIN/rice-welcome" ] && [ ! -f "$HOME/.config/rice/welcome-seen" ] && [ ! -f "$HOME/.config/rice/welcome-off" ] && intro_pending=1
 if [ "$DRY_RUN" != 1 ]; then
-  if [ "$MODE" = update ]; then
-    if [ "$intro_pending" = 1 ] && [ "$IN_HYPR$IN_NIRI$IN_MANGO" != 000 ]; then info "Starting the welcome intro..."; detach "$BIN/rice-welcome" start 1; fi
-  else
+  if [ "$MODE" = update ] && [ "$intro_pending" = 1 ]; then
+    mkdir -p "$HOME/.config/rice"
+    : >"$HOME/.config/rice/welcome-seen"
+  elif [ "$MODE" != update ]; then
     [ "$intro_pending" = 1 ] && info "The welcome intro and a short tour of Settings start when you log in."
     if [ "$ASSUME_YES" != 1 ] && [ "$IS_TTY" = 1 ] && confirm_no "Reboot now?"; then
       info "Rebooting..."

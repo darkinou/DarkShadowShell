@@ -68,6 +68,7 @@ jobs:
           python3 tests/viz.py
           python3 tests/search-index.py
           python3 tests/update.py
+          python3 tests/update-cancel.py
       - name: Widgets and workspaces
         run: |
           python3 tests/busy.py
