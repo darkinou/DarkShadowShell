@@ -9,6 +9,8 @@ import QtQuick
 ShellRoot {
 FloatingWindow {
     id: win
+    signal languageApplied(string code)
+    function chooseLanguage(code) { languageChoice.pick(code) }
     // never translated: Hyprland and niri find the window by this title (its blur, size and floating rules)
     title: "Rice Settings"
     // about half of a 1080p screen, a little bigger on bigger screens, never more than fits
@@ -1385,6 +1387,15 @@ FloatingWindow {
 
         // what just happened: "Up to date", "Applied" ...
         Toast { anchors.right: parent.right; anchors.rightMargin: 30; anchors.bottom: parent.bottom; anchors.bottomMargin: 30; z: 60; onActed: win.page = 35 }
+    }
+
+    LanguageChoice {
+        id: languageChoice
+        onApplied: function(code) {
+            win.status = I18n.t("Language saved. Reopen running applications to update their language.")
+            win.languageApplied(code)
+        }
+        onFailed: function(message) { win.status = message }
     }
 }
 

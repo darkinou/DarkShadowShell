@@ -55,6 +55,7 @@ Usage: ./install.sh [options]
       --skip=a,b     leave out extras: kitty fish nautilus fastfetch cava calendar pavucontrol mpvpaper
       --minimal      leave out all of those extras
       --classic      the plain installer: questions one after another instead of the full screen
+      --lang=CODE    the shell's language (en, pl, de ...), written to its settings; the TUI passes the one you pick
       --all-extras   put the extras you left out before back in
   -h, --help         this help
 U
@@ -77,7 +78,7 @@ wm_set() {
   [ "$h" = 1 ] && o="$o+hyprland"; [ "$n" = 1 ] && o="$o+niri"; [ "$m" = 1 ] && o="$o+mango"
   echo "${o#+}"
 }
-REINSTALL=0; SKIP_ARG=""; SKIP_SET=0; WM_ADD=""
+REINSTALL=0; SKIP_ARG=""; SKIP_SET=0; WM_ADD=""; LANG_ARG=""
 for a in "$@"; do
   case "$a" in
     -y|--yes) ASSUME_YES=1 ;;
@@ -101,6 +102,7 @@ for a in "$@"; do
     --minimal) SKIP_ARG="$SKIP_ARG all"; SKIP_SET=1 ;;
     --all-extras) SKIP_ARG=""; SKIP_SET=2 ;;
     --classic) CLASSIC=1 ;;
+    --lang=*) LANG_ARG="${a#--lang=}" ;;
     -h|--help) usage; exit 0 ;;
     *) fail "Unknown option: $a"; usage; exit 2 ;;
   esac
@@ -1248,6 +1250,24 @@ fixup() { [ "$DRY_RUN" = 1 ] && return 0; RICE_BK="$BK" python3 "$ROOT/install/l
 # extra cursor themes from GitHub into ~/.local/share/icons (skips the ones you have; offline is fine)
 cursor_packs() { t "$BIN/rice-cursor" get all --missing >"$1" 2>&1; }
 remember_repo() { mkdir -p "$HOME/.config/rice"; echo "$ROOT" >"$HOME/.config/rice/repo"; rm -f "$HOME/.config/rice/private-copy"; }
+# --lang=CODE: the installer's own language choice becomes the shell's (settings-app.json, Settings > System > Languages)
+remember_lang() {
+  [ -n "${LANG_ARG:-}" ] || return 0
+  case "$LANG_ARG" in [a-zA-Z]|[a-zA-Z][a-zA-Z]|[a-zA-Z][a-zA-Z]-[a-zA-Z][a-zA-Z]) ;; *) return 0 ;; esac
+  mkdir -p "$HOME/.config/rice"
+  python3 - "$HOME/.config/rice/settings-app.json" "$LANG_ARG" <<'PY' 2>/dev/null || true
+import json, os, sys
+p, code = sys.argv[1], sys.argv[2]
+try:
+    j = json.load(open(p))
+except Exception:
+    j = {}
+if j.get("lang") != code:
+    j["lang"] = code
+    open(p + ".tmp", "w").write(json.dumps(j))
+    os.replace(p + ".tmp", p)
+PY
+}
 remember_version() {
   mkdir -p "$HOME/.config/rice"
   # the one before this, for "rice-update back" (V9.2.1)
@@ -1367,6 +1387,7 @@ step_finish() {
   task "Removing old backups (keeps the first and the newest two)" prune_backups
   task "Remembering where this copy lives (for updates)" remember_repo
   task "Version V$RICE_LABEL" remember_version
+  task "Shell language" remember_lang
   task "Default settings (kept if you have yours)" default_settings
   case "$FAMILY" in arch|fedora|gentoo|debian|suse) true ;; *) false ;; esac && task "Power modes (power-profiles-daemon)" ensure_power_modes
   task "Window manager: $(wm_name)" remember_wm
@@ -1379,6 +1400,7 @@ step_finish() {
   grep -v '^nothing to fix$' "$fx" 2>/dev/null | while IFS= read -r line; do note "$line"; done
   rm -f "$fx"
   [ "${WANT[4]:-0}" = 1 ] && have_settings && step_settings
+  [ -x "$BIN/rice-region" ] && task "Session language" t "$BIN/rice-region" write-env
   if [ "$MODE" = update ]; then
     # V7.0: your Hyprland settings written again by this version (V6.x wrote touchpad tap-to-click with a name
     # Hyprland's Lua does not know: the setting did nothing and every reload showed an error)
