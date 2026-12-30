@@ -2614,5 +2614,11 @@
  "Old warnings of your kernel no longer stop it": "Старые предупреждения вашего ядра больше не мешают",
  "More boot animations": "Больше анимаций запуска",
  "The clipboard pastes at once": "Буфер обмена вставляет сразу",
- "Something you chose with SUPER + V came four seconds late. Now it is there at once, in a chat, in Obsidian, everywhere": "То, что вы выбирали через SUPER + V, вставлялось с задержкой в четыре секунды. Теперь это происходит сразу: в чате, в Obsidian, везде"
+ "Something you chose with SUPER + V came four seconds late. Now it is there at once, in a chat, in Obsidian, everywhere": "То, что вы выбирали через SUPER + V, вставлялось с задержкой в четыре секунды. Теперь это происходит сразу: в чате, в Obsidian, везде",
+ "Copy the log": "Скопировать журнал",
+ "The screenshot editor": "Редактор скриншотов",
+ "Arrows end in a sharp point, and Copy closes the editor": "У стрелок острый конец, а копирование закрывает редактор",
+ "The boot animation says what is wrong": "Анимация запуска сообщает, что не так",
+ "When it cannot be built, you see the real reason and can copy the log. A leftover of a kernel that you removed no longer stops it": "Если её не удаётся собрать, вы видите настоящую причину и можете скопировать журнал. Остатки удалённого ядра больше ей не мешают",
+ "Ctrl+C copies": "Ctrl+C копирует"
 }

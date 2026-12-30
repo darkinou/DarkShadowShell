@@ -1190,13 +1190,20 @@ def told(cmd):
     print("$ " + " ".join(cmd), flush=True)
     env = dict(os.environ, PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL="C.UTF-8")
     p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env)
-    bad = []
+    bad, last = [], ""
     for ln in p.stdout:
         print(ln, end="", flush=True)
-        m = re.search(r"(?:==> ERROR|dracut\S*: (?:FAILED|ERROR)|^E|(?i:fatal|error)):\s*(.+)", re.sub(r"\x1b\[[0-9;]*m", "", ln))
+        last = ln.strip() or last
+        m = re.search(r"(?:==> ERROR|dracut\S*: (?:FAILED|ERROR)|dracut\[[EF]\]|^E|(?i:fatal|error)):\s*(.+)", re.sub(r"\x1b\[[0-9;]*m", "", ln))
         if m and m.group(1).strip() not in bad:
             bad.append(m.group(1).strip())
-    return p.wait(), bad
+    r = p.wait()
+    if r != 0:
+        TOLD[:] = [e for e in bad if e not in KNOWN] or bad or [last]
+    return r, bad
+
+
+TOLD = []                                                # what the last one that failed gave as its reason
 
 
 class Book:
@@ -1377,27 +1384,59 @@ def room(size):
         raise Stop("Your boot partition is too full: %d MB free, %d MB needed. Nothing was changed there" % (st.f_bavail * st.f_frsize >> 20, need >> 20))
 
 
+def before_us():
+    """what the presets report without Plymouth, in a temporary place: one of a kernel that is long gone, or a module that the big "fallback"
+    picture does not find. mkinitcpio -P ends with an error then, after every update too, and the pictures that matter are there"""
+    o = []
+    ask = '. "$1" || exit 0; for p in "${PRESETS[@]}"; do k="${p}_kver"; c="${p}_config"; declare -n n="${p}_options"; printf "%s\\t%s\\t%s\\n" "${!k:-$ALL_kver}" "${!c:-$ALL_config}" "${n[*]}"; unset -n n; done'
+    d = tempfile.mkdtemp(prefix="darkshadow-boot-", dir=P("/var/tmp"))
+    try:
+        for f in sorted(glob.glob(P("/etc/mkinitcpio.d/*.preset"))):
+            r = subprocess.run(["bash", "-c", ask, "_", f], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
+            for ln in r.stdout.splitlines():
+                k, c, more_ = (ln.split("\t") + ["", ""])[:3]
+                if k:
+                    o += told(["mkinitcpio", "-k", k] + (["-c", c] if c else []) + ["-g", d + "/before.img"] + more_.split() + ["-S", "plymouth"])[1]
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return o
+
+
 def build(tool, kind):
+    TOLD.clear()
+    r = build_all(tool, kind)
+    if r == 0:
+        TOLD.clear()
+    return r
+
+
+def build_all(tool, kind):
     if kind == "limine-tool":
         c = ["limine-mkinitcpio"] if have("limine-mkinitcpio") else ["limine-dracut"] if have("limine-dracut") else None
         if c:
-            return sh(c)
+            r, bad = told(c)
+            return 0 if r != 0 and bad and all(e in KNOWN for e in bad) else r
     if tool == "mkinitcpio" and not glob.glob(P("/etc/mkinitcpio.d/*.preset")):
         return build_images()
     if tool == "mkinitcpio":
         r, bad = told(["mkinitcpio", "-P"])
-        if r != 0 and KNOWN and bad and all(e in KNOWN for e in bad):
+        if r != 0 and bad and not all(e in KNOWN for e in bad):
+            why = list(TOLD)
+            print("It reports errors. The same once more without Plymouth, to see whose they are:", flush=True)
+            KNOWN.extend(e for e in before_us() if e not in KNOWN)
+            TOLD[:] = [e for e in bad if e not in KNOWN] or why
+        if r != 0 and bad and all(e in KNOWN for e in bad):
             r = 0
     elif tool == "update-initramfs":
-        r = sh(["update-initramfs", "-u", "-k", "all"])
+        r = told(["update-initramfs", "-u", "-k", "all"])[0]
     elif have("reinstall-kernels"):
-        r = sh(["reinstall-kernels"])
+        r = told(["reinstall-kernels"])[0]
     elif have("dracut-rebuild"):
-        r = sh(["dracut-rebuild"])
+        r = told(["dracut-rebuild"])[0]
     else:
-        r = sh(["dracut", "--force", "--regenerate-all"])
+        r = told(["dracut", "--force", "--regenerate-all"])[0]
     if r == 0 and kind == "uki" and secure_boot() and have("sbctl"):
-        r = sh(["sbctl", "sign-all"])
+        r = told(["sbctl", "sign-all"])[0]
     return r
 
 
@@ -1499,7 +1538,7 @@ def root_on(src, theme):
                 b.new["words"].setdefault(p, did.get("w", add))
             hand = not b.new["words"]
         if build(l["tool"], l["loader"]) != 0:
-            raise Stop("The boot picture could not be built. Everything is being put back")
+            raise Stop("The boot picture could not be built. Everything is being put back", TOLD[0] if TOLD else "")
         done = True
         b.new["known"] = list(KNOWN)
         b.save()
@@ -1568,7 +1607,7 @@ def root_off():
     KNOWN[:] = d.get("known", [])
     r = build(l["tool"], l["loader"]) if l["tool"] else 0
     if r != 0:
-        raise Stop("The settings are back, but the boot picture could not be built again")
+        raise Stop("The settings are back, but the boot picture could not be built again", TOLD[0] if TOLD else "")
     shutil.rmtree(P(KEEP), ignore_errors=True)
     print("DONE", flush=True)
 
@@ -1594,6 +1633,16 @@ def admin(args):
     last = ""
     env = dict(os.environ) if ROOT else None
     with open(OUT + "/log", "w") as log:
+        # whoever helps you needs to know this first
+        l = look()
+        v = ""
+        try:
+            with open(HOME + "/.config/rice/version") as f:
+                v = f.read().strip()
+        except OSError:
+            pass
+        log.write("DarkShadowShell %s, %s, kernel %s, %s, %s, style %s\n" % (v or "?", " ".join(os_ids()).strip(), os.uname().release, l["tool"], l["loader"] or "no known boot loader", conf()["style"]))
+        log.flush()
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env)
         for ln in p.stdout:
             log.write(ln)

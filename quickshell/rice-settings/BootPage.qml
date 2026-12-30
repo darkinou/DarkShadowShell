@@ -46,9 +46,10 @@ Item {
             Sfx.play(code === 0 ? "success" : "error"); page.again()
         } }
     property string end: ""
+    property bool took: false
     property string why: ""                        // what the program that builds it said itself
     property bool off: false
-    function go(a) { end = ""; why = ""; line = ""; said = ""; off = a[0] === "off"; run.command = [bin].concat(a); run.running = true }
+    function go(a) { end = ""; why = ""; took = false; line = ""; said = ""; off = a[0] === "off"; run.command = [bin].concat(a); run.running = true }
     // your own
     Process { id: ow; property string f: ""; command: [page.bin, "own", f]; stderr: StdioCollector { id: oe }
         onExited: function(code) { if (code !== 0) { page.bad = true; page.said = oe.text.trim() } else { page.said = ""; page.fresh = true; page.stamp++; page.known = false } page.again() } }
@@ -91,6 +92,8 @@ Item {
                 Flow { width: parent.width; spacing: 8; visible: page.known && !page.busy
                     Btn { visible: page.st.why === "" && !page.same && (page.style !== "own" || page.st.drawn > 0); primary: true; sym: "download_done"; text: page.st.on ? I18n.t("Use this one") : I18n.t("Put it in"); onClicked: page.go(["on", page.style]) }
                     Btn { visible: page.st.why === "" && page.same && page.shape !== "other" && page.shape !== "own"; sym: "sync"; text: I18n.t("Update colors"); onClicked: page.go(["on", page.style]) }
+                    Btn { visible: page.bad && page.said !== ""; sym: page.took ? "check" : "content_copy"; text: page.took ? I18n.t("Copied. Paste it where you ask for help") : I18n.t("Copy the log")
+                        onClicked: { page.took = true; Quickshell.execDetached(["bash", "-c", "wl-copy < ~/.cache/rice/boot/log"]) } }
                     Btn { visible: page.st.on; variant: "text"; sym: "undo"; text: I18n.t("Take it out"); onClicked: page.go(["off"]) }
                 }
             }

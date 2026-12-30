@@ -165,6 +165,26 @@ pc = Pc(("void", ""), ["dracut"], {}, "root=UUID=aa ro")
 pc.on("HAND")
 pc.off()
 
+# a preset of a kernel that is long gone: mkinitcpio -P ends with an error every time, and the pictures that matter are there
+PRE = OK + """R="$RICE_BOOT_ROOT"; img=; k=; skip=; all=
+while [ $# -gt 0 ]; do case "$1" in -g) img=$2; shift ;; -k) k=$2; shift ;; -S) skip="$skip $2"; shift ;; -P) all=1 ;; esac; shift; done
+[ -n "$all" ] && { [ -e "$R/bad-full" ] && echo "==> ERROR: No space left on device"; echo "==> ERROR: specified kernel image does not exist: '/boot/vmlinuz-old'"; exit 1; }
+[ "$k" = /boot/vmlinuz-old ] && { echo "==> ERROR: specified kernel image does not exist: '/boot/vmlinuz-old'"; exit 1; }
+head -c 200000 /dev/zero > "$img"
+"""
+pc = Pc(("arch", ""), ["mkinitcpio"], {"/etc/mkinitcpio.conf": HOOKS, "/etc/mkinitcpio.d/linux.preset": "PRESETS=('default')\nALL_kver=/boot/vmlinuz-linux\ndefault_image=/boot/initramfs-linux.img\n",
+        "/etc/mkinitcpio.d/old.preset": "PRESETS=('default' 'fallback')\nALL_kver=/boot/vmlinuz-old\nfallback_options='-S autodetect'\n"}, "root=UUID=aa rw splash")
+with open(pc.r + "/usr/bin/mkinitcpio", "w") as f:
+    f.write(PRE)
+pc.on()
+pc.off()
+# ... but a new error counts, and it is the one that you are told; the log says on what computer it was
+open(pc.r + "/bad-full", "w").close()
+r = pc.run("on", "atom")
+assert r.returncode == 1 and "WHY No space left on device\nSTOP The boot picture could not be built" in r.stdout, r.stdout
+with open(home + "/.cache/rice/boot/log") as f:
+    assert f.readline().startswith("DarkShadowShell ?, arch, kernel ")
+
 # Gentoo: its Plymouth has no hook for mkinitcpio, and mkinitcpio has no presets. Both are made up for, and "off" leaves none of it
 KV = os.uname().release
 # as mkinitcpio does it: an unknown hook is an error, an error of any kind ends in 1 although the image is written

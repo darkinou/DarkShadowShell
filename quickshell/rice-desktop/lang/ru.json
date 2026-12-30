@@ -941,5 +941,6 @@
  "Install it, then click here": "Установите, затем нажмите здесь",
  "Terminal 2": "Терминал 2",
  "Terminal 3": "Терминал 3",
- "Boot animation": "Анимация загрузки"
+ "Boot animation": "Анимация загрузки",
+ "Ctrl+C copies": "Ctrl+C копирует"
 }

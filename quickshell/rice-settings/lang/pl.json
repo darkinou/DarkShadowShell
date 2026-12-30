@@ -2934,5 +2934,11 @@
  "Old warnings of your kernel no longer stop it": "Stare ostrzeżenia Twojego jądra już go nie zatrzymują",
  "More boot animations": "Więcej animacji startu",
  "The clipboard pastes at once": "Schowek wkleja od razu",
- "Something you chose with SUPER + V came four seconds late. Now it is there at once, in a chat, in Obsidian, everywhere": "To, co wybierzesz po SUPER + V, wklejało się z czterosekundowym opóźnieniem. Teraz jest od razu: w czacie, w Obsidianie, wszędzie"
+ "Something you chose with SUPER + V came four seconds late. Now it is there at once, in a chat, in Obsidian, everywhere": "To, co wybierzesz po SUPER + V, wklejało się z czterosekundowym opóźnieniem. Teraz jest od razu: w czacie, w Obsidianie, wszędzie",
+ "Copy the log": "Kopiuj log",
+ "The screenshot editor": "Edytor zrzutów ekranu",
+ "Arrows end in a sharp point, and Copy closes the editor": "Strzałki mają ostry czubek, a kopiowanie zamyka edytor",
+ "The boot animation says what is wrong": "Animacja startu mówi, co jest nie tak",
+ "When it cannot be built, you see the real reason and can copy the log. A leftover of a kernel that you removed no longer stops it": "Gdy nie da się jej zbudować, widzisz prawdziwy powód i możesz skopiować log. Pozostałość po usuniętym jądrze już jej nie zatrzymuje",
+ "Ctrl+C copies": "Ctrl+C kopiuje"
 }

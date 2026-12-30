@@ -1,5 +1,11 @@
 # Changelog
 
+## V9.8.6: the screenshot editor, and a boot animation that says what is wrong
+- **Screenshot editor:** the arrow ends in a sharp point. The round end of its line used to stand out in front of it.
+- **Screenshot editor:** Copy closes the editor, and **Ctrl+C** does the same.
+- **Boot animation:** when it cannot be built, Settings shows the real reason, and **Copy the log** puts everything on the clipboard for whoever helps you (`~/.cache/rice/boot/log`).
+- **Boot animation:** a leftover preset of a kernel that you removed no longer stops it (mkinitcpio reports an error for it every time), and neither do errors that were there before.
+
 ## V9.8.5: the clipboard pastes at once
 - **Fixed: a paste from the clipboard history (SUPER + V) came four seconds late.** The shell waited for `wl-copy`, which stays in the background on purpose. Now the text is in your chat or in Obsidian at once. The same for copying the words of a picture.
 
