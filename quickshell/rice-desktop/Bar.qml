@@ -215,7 +215,10 @@ PanelWindow {
     // Floating islands and their cards share one stable surface. Separate layer surfaces
     // blur against each other at the joint, leaving a line even with the shadows off.
     readonly property bool unifiedCards: on && joinSpan > 0
-    readonly property real fullH: barH + gap * 2 + 460
+    property var gameCard: null
+    // Keep the layer size after the first game panel so closing cannot flash a new buffer.
+    property real reservedGameRoom: 0
+    readonly property real fullH: barH + gap * 2 + Math.max(460, reservedGameRoom)
     implicitHeight: unifiedCards ? fullH : barH + gap * 2 + 64
     readonly property real slideOffset: barSlide.y
     readonly property Item cardRoot: unifiedCards ? joinedCards : holder
@@ -278,6 +281,7 @@ PanelWindow {
         Region { item: bar.unifiedCards ? hitIsl : hitNone }
         Region { item: hitRec }
         Region { item: hitControlShelf }
+        Region { item: hitGame }
     }
     Item {
         id: hitMenu
@@ -285,6 +289,12 @@ PanelWindow {
         y: body.y + trayMenu.y + trayMenu.surface.y
         width: trayMenu.visible ? trayMenu.surface.width : 0
         height: trayMenu.visible ? trayMenu.surface.height : 0
+    }
+    Item {
+        id: hitGame
+        readonly property Item card: bar.gameCard ? bar.gameCard.card : null
+        x: card ? body.x + card.x : 0; y: card ? body.y + card.y : 0
+        width: card && card.visible ? card.width : 0; height: card ? card.height : 0
     }
     Item { id: hitPop; x: body.x + barPop.x; y: body.y + barPop.y; width: barPop.visible ? barPop.width : 0; height: barPop.height }
     Item {
@@ -294,9 +304,10 @@ PanelWindow {
         width: area.width; height: area.height
     }
     // a card of the island or the tray menu is open: Esc, a click on the desktop (shell.qml) or another window closes it
-    readonly property bool sticky: isl.sticky || trayMenu.open || barPop.open
+    readonly property bool sticky: isl.sticky || trayMenu.open || barPop.open || (gameCard !== null && gameCard.pre)
     function closeCards() {
         popNext = null
+        if (gameCard && gameCard.pre) gameCard.hide()
         isl.closeCards(); trayMenu.close(); barPop.close()
     }
     property var outsideCatcher: null
@@ -344,7 +355,7 @@ PanelWindow {
     }
     NiriBlur {
         win: bar; radius: 23
-        items: bar.unifiedCards ? bar.glassParts.concat([barPop.look, trayMenu.surface, isl.joint]) : bar.glassParts
+        items: bar.unifiedCards ? bar.glassParts.concat(bar.gameCard ? [bar.gameCard.card] : [barPop.look, trayMenu.surface, isl.joint]) : bar.glassParts
     }
     HoverHandler {
         enabled: bar.hideOn
@@ -747,6 +758,7 @@ PanelWindow {
     property var slots: []                       // the modules (the Pills style: each is a host of its own)
     QtObject { id: whole; readonly property real hx: 0; readonly property real hw: body.width; readonly property real hr: bar.card ? 18 : 0 }
     readonly property var pourHost: !roots ? null : (notch ? nc : whole)
+    readonly property var gameHost: takesCards && shownBar ? (hasIsland ? islHost : pourHost) : null
     function hostAt(x) {
         if (vertical || !on) return null
         if (flow || card) return whole
@@ -835,7 +847,7 @@ PanelWindow {
         if (s) { popAt(s, k); return }
         barPop.fromW = 40; barPop.toggle(k, isNaN(x) || x <= 0 ? body.width - 200 : x - gap)
     }
-    readonly property var holes: [hitBar, hitPop, hitMenu, hitIsl, hitRec, hitControlShelf]
+    readonly property var holes: [hitBar, hitPop, hitMenu, gameCard ? hitGame : hitIsl, hitRec, hitControlShelf]
 
     Component { id: mWeather
         Item { property bool shown: true; width: wr.implicitWidth + 4; height: bar.barH
@@ -1222,7 +1234,7 @@ PanelWindow {
             y: down ? bar.barH : -height
             z: 41
             // one card at a time: the island's card folds away when one of these opens, and the other way round
-            onOpenChanged: if (open) { trayMenu.close(); isl.closeCards(); isl.note = null }
+            onOpenChanged: if (open) { if (bar.gameCard) bar.gameCard.hide(); trayMenu.close(); isl.closeCards(); isl.note = null }
         }
         TrayMenu {
             id: trayMenu
@@ -1231,7 +1243,7 @@ PanelWindow {
             down: !bar.atBottom
             areaW: body.width
             ownerBar: bar
-            maxH: Math.max(200, bar.fullH - bar.barH - bar.gap * 2 - 16)
+            maxH: 444
             y: down ? bar.barH : -height
             z: 40
             // grows out of the bar: its host is the part the tray icon is in (ax is the icon's centre)

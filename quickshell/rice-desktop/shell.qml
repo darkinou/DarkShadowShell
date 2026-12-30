@@ -827,6 +827,7 @@ ShellRoot {
     }
     Bar {
         id: mainBar
+        gameCard: gameP.item && gameP.item.joined && (gameP.item.pre || gameP.item.showing) ? gameP.item : null
         nf: notifs
         notificationTarget: screen && screen.name === root.notificationOutput
         onStickyChanged: root.trackBarCard(mainBar)
@@ -911,8 +912,8 @@ ShellRoot {
     LazyLoader { active: Vol.look === "columns"; VolumeColumns { } }
     // V9.00: numbers and keys over your games (Settings > Gaming); two small files are watched, nothing else while off
     Hud { }
-    LazyPanel { id: gameP; name: "gamebar-open"; GamePanel { bar: root.barRef; gb: root.cfg.gamebar ? root.cfg.gamebar : ({}) } }
-    Catch { on: gameP.item !== null && gameP.item.pre; dim: 0.28; hole: gameP.item ? gameP.item.spot : Qt.rect(0, 0, 0, 0); onHit: gameP.item.hide() }
+    LazyPanel { id: gameP; name: "gamebar-open"; keep: 20000; GamePanel { bar: root.barRef; gb: root.cfg.gamebar ? root.cfg.gamebar : ({}) } }
+    Catch { on: gameP.item !== null && gameP.item.pre && !gameP.item.joined; dim: gameP.item && !gameP.item.hug ? 0.28 : 0; hole: gameP.item ? gameP.item.spot : Qt.rect(0, 0, 0, 0); onHit: gameP.item.hide() }
     Notifs { id: notifs; islandTakes: mainBar.islandNotifs && notifs.shellMode }
     property var controlRequest: null
     function startControlRequest() {
