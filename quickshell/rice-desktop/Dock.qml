@@ -311,7 +311,7 @@ Scope {
         visible: dock.on && dock.autoHide && !dock.reveal
         color: "transparent"
         anchors { bottom: dock.edge === "bottom"; left: dock.edge === "left"; right: dock.edge === "right" }
-        readonly property int depth: dock.smartHide ? 20 : 3
+        readonly property int depth: dock.smartHide ? 8 : 3
         implicitWidth: dock.vert ? depth : Math.max(200, dockWin.restWidth + (dock.smartHide ? 40 : 0))
         implicitHeight: dock.vert ? Math.max(200, dockWin.restHeight + (dock.smartHide ? 40 : 0)) : depth
         exclusionMode: ExclusionMode.Ignore

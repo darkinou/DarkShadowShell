@@ -159,7 +159,7 @@ Item {
         }
         ToggleRow {
             label: I18n.t("Hide near windows")
-            desc: I18n.t("Hide when a window comes within 10 px of the dock. Move within 20 px of the screen edge to reveal it.")
+            desc: I18n.t("Hide when a window comes within 10 px of the dock. Move within 8 px of the screen edge to reveal it.")
             checked: page.dv("smartHide", false) === true
             onToggled: function(v) { page.ctl.dset("dock", "smartHide", v ? "on" : "off") }
         }

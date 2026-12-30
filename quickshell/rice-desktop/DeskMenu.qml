@@ -112,7 +112,7 @@ Scope {
             Loader {
                 anchors.fill: parent
                 active: desktop.modelData === Mon.screen && Fest.snow !== "" && !Look.flat && Walls.sky !== "snow"      // (never two snowfalls)
-                sourceComponent: Snowfall { opacity: Desk.shown && !Fest.calm ? 1 : 0; visible: opacity > 0.01; running: Desk.shown; Behavior on opacity { NumberAnimation { duration: 500 } } }
+                sourceComponent: Snowfall { opacity: desktop.clearOutput && !Fest.calm ? 1 : 0; visible: opacity > 0.01; running: desktop.clearOutput; Behavior on opacity { NumberAnimation { duration: 500 } } }
             }
             // V9.5.0: rain, snow, shooting stars ... over the wallpaper (Settings > Wallpaper). Off: nothing of it is loaded
             Loader {
