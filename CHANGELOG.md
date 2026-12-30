@@ -1,22 +1,14 @@
 # Changelog
 
-## V9.8.2: Dynamic Islands and desktop fixes (notwafel fork)
-
-- Merged upstream 9.8.1, including the Terminal widget, the optional boot animation and the Liquid visualizer.
-- Dynamic Islands and their cards share a glass surface. Cards widen first, finish growing vertically and reveal their contents at their final size. The visible music player stays active over regular windows.
-- The launcher fades as one surface. Partially covered widgets stay visible where exposed, and static wallpapers release stale video players. Settings opens on demand and exits when closed by default.
-
-### Earlier fork changes
-
-- Control center tiles keep their order; one bar card at a time (#100, #101)
-- Dragging a window in the Task view stays put while it reloads (#103)
-- No own blur work on Hyprland; soft wallpaper copies are only made while shown
-- Desktop menu card is the see-through panel surface on every compositor; launcher animations idle at rest
-- Live wallpaper pauses behind windows and on the lock screen, dmabuf output at 30 fps
-- Updates remove files the new version no longer ships, keep your edits
-- Updates keep the language you picked; English stays English
-- `config/rice/` default settings (wallpaper metadata), put in once and never touched by updates
-- Docs: update backups in `~/DarkShadow-backups/before-updates`, `config/rice/` defaults
+## V9.8.2: what you reported
+- **Your wallpaper stays after a restart.** The shell used to put on a different one at every login by itself. Now it does that only when you turn it on: Settings > Wallpaper > **A different wallpaper at every login**. (It is off for everyone after this update. You liked it? Turn it on again there.)
+- **Two screens, and screens on their side** (#105):
+  - The **launcher** opens on the screen you are working on, not always on the main one. A click next to it closes it there too.
+  - **Settings** no longer runs off to a corner on a screen that is turned by 90 degrees.
+  - **Edit mode** fits on a narrow screen: your desktop above, the widgets below it. The buttons used to begin outside of the screen.
+  - Recording the whole screen with two screens records the one you are on.
+- **Infinite Desktop:** when codeberg.org does not answer, the download is tried three times, and then you are told that the problem is there and not on your computer.
+- **Settings > About** has the way to the [website](https://darkshadowshell.shadowww-dev.workers.dev) and to our [Discord](https://discord.gg/S3Ss9s99r).
 
 ## V9.8.1: a terminal on the desktop, an animation while it starts
 - **New widget: Terminal.** fastfetch, btop, cava, htop, any command of your own, or your shell: it runs right on the desktop. Click it and type, scroll back, use the mouse in btop. Add it in Edit mode (SUPER + ALT + W) or Settings > Widgets, pull it to any size, pick the size of its letters, and keep your own commands in the list. Up to three at once, each with its own program. It stands still while windows cover it, and it never shows on the lock screen.

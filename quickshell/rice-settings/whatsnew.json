@@ -1,38 +1,36 @@
 {
- "version": "9.8.1",
+ "version": "9.8.2",
  "slides": [
   {
    "kind": "New features",
    "art": "scroll",
-   "title": "A terminal on your desktop",
-   "body": "fastfetch, btop, cava, any command of your own, or your shell: click it and type.",
+   "title": "Your wallpaper stays",
+   "body": "After a restart you see the wallpaper you chose. A new one at every login comes only when you turn it on.",
    "points": [
-    "Super + Alt + W, then Terminal",
-    "Up to three, each with its own program"
+    "Settings, Wallpaper: A different wallpaper at every login"
    ],
-   "page": 12
-  },
-  {
-   "kind": "New features",
-   "art": "scroll",
-   "title": "An animation while it starts",
-   "body": "The atom, planets, or your own picture, GIF or video, before you even sign in.",
-   "points": [
-    "Off until you put it in",
-    "Windows and other systems stay as they are"
-   ],
-   "page": 66
+   "page": 54
   },
   {
    "kind": "Fixes",
    "art": "scroll",
-   "title": "Keys on your screen, fixed",
-   "body": "\"Allow\" works at once now, without a new login. And the Liquid visualizer is back.",
+   "title": "Two screens, and one on its side",
+   "body": "The launcher opens where you are working, and Settings and Edit mode fit on a screen that is turned.",
    "points": [
-    "It worked on no Ubuntu before, and a gamepad fooled it",
-    "Liquid: Settings, Widgets, Visualizer"
+    "A click next to the launcher closes it there too",
+    "Recording takes the screen you are on"
    ],
-   "page": 44
+   "page": 28
+  },
+  {
+   "kind": "New features",
+   "art": "scroll",
+   "title": "We are on Discord",
+   "body": "Ask for help, show your desktop, say what you miss. There is a website now, too.",
+   "points": [
+    "Settings, About: Website and Discord"
+   ],
+   "page": 17
   }
  ]
 }

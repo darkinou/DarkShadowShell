@@ -1,6 +1,8 @@
 <p align="center">
-  <img src="assets/banner-dark.svg" alt="DarkShadowShell Reimagined: a calm, moving desktop for Hyprland, niri and MangoWM, made with Quickshell" width="100%">
+  <a href="https://darkshadowshell.shadowww-dev.workers.dev"><img src="assets/banner-dark.svg" alt="DarkShadowShell Reimagined: a calm, moving desktop for Hyprland, niri and MangoWM, made with Quickshell" width="100%"></a>
 </p>
+
+<h3 align="center">🌐 <a href="https://darkshadowshell.shadowww-dev.workers.dev">Official DarkShadowShell website</a></h3>
 
 <p align="center">
   <a href="#supported-systems"><img src="https://img.shields.io/badge/Arch_Linux-2a2140?style=for-the-badge&logo=archlinux&logoColor=1793D1" alt="Arch Linux"></a>
@@ -21,6 +23,7 @@
 
 <p align="center">
   <a href="https://github.com/shadowww-dev/DarkShadowShell/releases/latest"><img src="https://img.shields.io/github/v/release/shadowww-dev/DarkShadowShell?style=flat-square&labelColor=2a2140&color=f3c3b4&label=release" alt="Latest release"></a>
+  <a href="https://discord.gg/S3Ss9s99r"><img src="https://img.shields.io/badge/Discord-join-f3c3b4?style=flat-square&labelColor=2a2140&logo=discord&logoColor=white" alt="Join the Discord server"></a>
   <a href="https://github.com/shadowww-dev/DarkShadowShell/stargazers"><img src="https://img.shields.io/github/stars/shadowww-dev/DarkShadowShell?style=flat-square&labelColor=2a2140&color=f3c3b4" alt="Stars"></a>
   <img src="https://img.shields.io/badge/Hyprland-0.55%2B-a88fd8?style=flat-square&labelColor=2a2140&logo=hyprland&logoColor=white" alt="Hyprland">
   <img src="https://img.shields.io/badge/niri-25.05%2B-a88fd8?style=flat-square&labelColor=2a2140&logo=wayland&logoColor=white" alt="niri">
@@ -36,6 +39,8 @@
   <a href="#keybinds">Keys</a> ·
   <a href="CHANGELOG.md">Changes</a> ·
   <a href="docs/INSTALL.md">Docs</a> ·
+  <a href="https://darkshadowshell.shadowww-dev.workers.dev"><b>Website</b></a> ·
+  <a href="https://discord.gg/S3Ss9s99r"><b>Discord</b></a> ·
   <a href="https://www.tiktok.com/@shadoww.dev">TikTok</a>
 </p>
 
@@ -319,6 +324,7 @@ Before every update your settings are saved in `~/DarkShadow-backups/before-upda
 | `config/rice/` | default settings (`~/.config/rice/*.json`), put in only where the file is missing: updates never overwrite or remove them |
 | `install/` | installer UI and distro detection |
 | `lua/` | Hyprland add-ons: keybinds, widgets autostart |
+| `site/` | [the website](https://darkshadowshell.shadowww-dev.workers.dev) (only files, served by Cloudflare Workers); not part of the installation |
 | `wallpapers/` | original wallpapers, copied to `~/Pictures/Wallpapers` |
 | `sounds/` | notification sounds (made by `install/tools/make-sounds.py`, CC0) |
 | `VERSION` | the current version, used by the update check |

@@ -2899,5 +2899,15 @@
  "It worked on no Ubuntu before, and a gamepad fooled it": "Na Ubuntu wcześniej nie działało, a pad je mylił",
  "Liquid: Settings, Widgets, Visualizer": "Płynny: Ustawienia, Widżety, Wizualizer",
  "This system comes as one finished image, so its start cannot be changed from here": "Ten system to jeden gotowy obraz, więc jego startu nie da się stąd zmienić",
- "A file could not be written. Everything is as it was before": "Nie udało się zapisać pliku. Wszystko jest jak wcześniej"
+ "A file could not be written. Everything is as it was before": "Nie udało się zapisać pliku. Wszystko jest jak wcześniej",
+ "Your wallpaper stays": "Twoja tapeta zostaje",
+ "After a restart you see the wallpaper you chose. A new one at every login comes only when you turn it on.": "Po restarcie widzisz tapetę, którą wybrałeś. Nowa przy każdym logowaniu pojawia się tylko, gdy to włączysz.",
+ "Settings, Wallpaper: A different wallpaper at every login": "Ustawienia, Tapeta: Inna tapeta przy każdym logowaniu",
+ "Two screens, and one on its side": "Dwa ekrany, w tym obrócony",
+ "The launcher opens where you are working, and Settings and Edit mode fit on a screen that is turned.": "Launcher otwiera się tam, gdzie pracujesz, a Ustawienia i tryb edycji mieszczą się na obróconym ekranie.",
+ "A click next to the launcher closes it there too": "Kliknięcie obok launchera też go tam zamyka",
+ "Recording takes the screen you are on": "Nagrywanie bierze ekran, na którym jesteś",
+ "We are on Discord": "Jesteśmy na Discordzie",
+ "Ask for help, show your desktop, say what you miss. There is a website now, too.": "Zapytaj o pomoc, pokaż swój pulpit, napisz, czego Ci brakuje. Mamy też stronę internetową.",
+ "Settings, About: Website and Discord": "Ustawienia, O programie: Strona i Discord"
 }

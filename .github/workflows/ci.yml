@@ -63,6 +63,7 @@ jobs:
           python3 tests/scenes.py
           python3 tests/hud.py
           python3 tests/termw.py
+          python3 tests/sideways.py
           python3 tests/boot.py
           python3 tests/snow.py
           python3 tests/viz.py
