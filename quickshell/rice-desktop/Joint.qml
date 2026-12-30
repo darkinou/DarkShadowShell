@@ -17,6 +17,7 @@ Item {
     property real r: 28
     property bool roundedJoin: false
     property real revealRounding: 0
+    property bool stitchShoulders: false
     property real shoulderProgress: -1
     property bool grows: false                 // the host opens as wide as the card (a notch)
 
@@ -63,6 +64,7 @@ Item {
     readonly property real tr: mine(sr, er)
     readonly property real nl: Math.max(0, hl)
     readonly property real nr: Math.min(width, hr)
+    readonly property real revealInset: roundedJoin ? Math.min(8, bend) * revealRounding : 0
     readonly property real bl: bend * (1 - wallL)
     readonly property real br: bend * (1 - wallR)
 
@@ -77,6 +79,7 @@ Item {
     component Shoulder: Item {
         property real r: 0
         property int turn: 0
+        property int stitch: 0
         width: r; height: r
         visible: r > 0.5
         readonly property Item ball: Item {
@@ -95,9 +98,9 @@ Item {
         Frame { visible: Look.sq && Look.frameIn > 0 }
     }
     Outline { id: neckRect; visible: j.neck > 0.01 && width > 0; x: j.nl; width: Math.max(0, j.nr - j.nl); height: j.neck; y: j.down ? -height : j.height }
-    Shoulder { id: leftEar; r: j.el; turn: j.sl > 0 ? (j.down ? 2 : 1) : (j.down ? 1 : 2); x: (j.sl > 0 ? j.nl : 0) - r
+    Shoulder { id: leftEar; stitch: j.stitchShoulders && j.roundedJoin && j.sl > 0 ? (j.down ? 1 : -1) : 0; r: j.el; turn: j.sl > 0 ? (j.down ? 2 : 1) : (j.down ? 1 : 2); x: (j.sl > 0 ? j.nl : 0) - r
         y: j.down ? (j.sl > 0 ? -r : -j.neck) : j.height + (j.sl > 0 ? 0 : j.neck - r) }
-    Shoulder { id: rightEar; r: j.er; turn: j.sr > 0 ? (j.down ? 3 : 0) : (j.down ? 0 : 3); x: j.sr > 0 ? j.nr : j.width
+    Shoulder { id: rightEar; stitch: j.stitchShoulders && j.roundedJoin && j.sr > 0 ? (j.down ? 1 : -1) : 0; r: j.er; turn: j.sr > 0 ? (j.down ? 3 : 0) : (j.down ? 0 : 3); x: j.sr > 0 ? j.nr : j.width
         y: j.down ? (j.sr > 0 ? -r : -j.neck) : j.height + (j.sr > 0 ? 0 : j.neck - r) }
     Shoulder { id: leftWall; r: Look.sq ? 0 : j.wallL * 20; turn: j.down ? 0 : 3; x: 0; y: j.down ? j.height : -r }
     Shoulder { id: rightWall; r: Look.sq ? 0 : j.wallR * 20; turn: j.down ? 1 : 2; x: j.width - r; y: j.down ? j.height : -r }
@@ -107,8 +110,13 @@ Item {
         if (piece.ball !== undefined) {
             const corners = [[x, y], [r, y], [r, b], [x, b]]
             const i = piece.turn
-            return "M" + corners[i] + " L" + corners[(i + 1) % 4] + " A"
-                + piece.r + "," + piece.r + " 0 0 0 " + corners[(i + 3) % 4] + " Z "
+            const start = corners[i], edge = corners[(i + 1) % 4], end = corners[(i + 3) % 4]
+            // Overlap the straight edge so the winding fill has no antialiased seam.
+            const inside = point => [point[0], point[1] + piece.stitch]
+            const first = piece.stitch && edge[1] === start[1] ? " L" + inside(edge) : ""
+            const last = piece.stitch && end[1] === start[1] ? " L" + inside(end) : ""
+            return "M" + inside(start) + first + " L" + edge + " A"
+                + piece.r + "," + piece.r + " 0 0 0 " + end + last + " Z "
         }
         const tl = piece.topLeftRadius, tr = piece.topRightRadius
         const bl = piece.bottomLeftRadius, br = piece.bottomRightRadius

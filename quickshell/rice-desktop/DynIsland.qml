@@ -610,9 +610,14 @@ Item {
             readonly property real joinSpan: isl.bar ? isl.bar.joinSpan : 0
             onOutChanged: {
                 if (joinSpan === 0 && t > 0) t = P.turn(t, out, give)
-                tA.stop(); tA.to = out ? 1 : 0; tA.duration = Math.max(1, out ? Look.ms(480) * (1 - t) : Look.ms(isl.bar && isl.bar.popNext !== null ? 145 : 280) * t); tA.start()
+                const enter = isl.cardMode === "notif" ? 280 : 480
+                const leave = isl.bar && isl.bar.popNext !== null ? 145 : isl.cardMode === "notif" ? 180 : 280
+                tA.stop(); tA.to = out ? 1 : 0
+                tA.duration = Math.max(1, out ? Look.ms(enter) * (1 - t) : Look.ms(leave) * t)
+                tA.start()
             }
-            SampledMotion { id: tA; target: card; property: "t"; easing.type: Easing.Linear; onFinished: if (!isl.big) isl.cardMode = "" }
+            SampledMotion { id: tA; target: card; property: "t"; frameInterval: 1000 / (isl.cardMode === "notif" ? 60 : 90)
+                easing.type: Easing.Linear; onFinished: if (!isl.big) isl.cardMode = "" }
             visible: t > 0.01
             readonly property real give: Math.min(1.3, 0.8 * Look.give)
             property real cwA: isl.cw
@@ -637,16 +642,21 @@ Item {
                 grows: isl.bar ? isl.bar.cardGrows : false
                 host: isl.bar ? isl.bar.pourHostFor(isl) : null
                 roundedJoin: card.joinSpan > 0
-                revealRounding: isl.cardMode === "media" ? 1 - P.smooth(card.t) : 0
+                stitchShoulders: true
+                revealRounding: card.joinSpan > 0 ? 1 - P.smooth(card.t) : 0
                 progress: P.clamp(card.t / (card.joinSpan || 0.6))
                 wallL: 0; wallR: 0 }
             HoverHandler { id: hovC }
             Item {
-              anchors.fill: parent; clip: true
+              id: reveal
+              x: jt.revealInset; y: isl.down ? 0 : jt.revealInset
+              width: Math.max(0, card.width - 2 * x)
+              height: Math.max(0, card.height - jt.revealInset)
+              clip: true
               Item {
                 id: hold
-                x: card.joinSpan > 0 ? card.leftFor(width) - card.x : (card.width - width) / 2
-                y: isl.down ? 0 : card.height - height
+                x: (card.joinSpan > 0 ? card.leftFor(width) - card.x : (card.width - width) / 2) - reveal.x
+                y: (isl.down ? 0 : card.height - height) - reveal.y
                 width: card.cwA; height: card.chA
                 opacity: card.joinSpan > 0 ? 1 : P.seen(card.kw, card.kh, card.out, Look.broad)
                 scale: card.joinSpan > 0 ? 1 : card.fit
@@ -665,7 +675,7 @@ Item {
                         id: nIc
                         x: 16; y: 16; width: 46; height: 46
                         Blob { anchors.fill: parent; kind: Look.shape; color: isl.pal ? isl.pal.container : "#333" }
-                        Image { id: nImg; anchors.centerIn: parent; width: 24; height: 24; sourceSize.width: 48; sourceSize.height: 48
+                        Image { id: nImg; anchors.centerIn: parent; width: 24; height: 24; asynchronous: true; sourceSize.width: 48; sourceSize.height: 48
                             source: isl.said.icon !== "" ? (isl.said.icon.indexOf("/") === 0 ? "file://" + isl.said.icon : Icons.get(isl.said.icon, true)) : Icons.get((isl.said.app || "dialog-information").toLowerCase(), true)
                             visible: status === Image.Ready }
                         MIcon { anchors.centerIn: parent; size: 20; filled: true; name: "notifications"; glyph: ""; visible: nImg.status !== Image.Ready
@@ -789,8 +799,8 @@ Item {
         meter: media.item ? media.item.meter : null
         visible: isl.playerBeat && meter !== null && media.item.opacity >= 0.99
             && isl.bar.swap === 0 && Math.abs(isl.bar.slideOffset) < 0.5
-        barX: meter ? isl.x + card.x + hold.x + media.x + media.item.x + meter.x : 0
-        barY: meter ? isl.y + card.y + hold.y + media.y + media.item.y + meter.y : 0
+        barX: meter ? isl.x + card.x + reveal.x + hold.x + media.x + media.item.x + meter.x : 0
+        barY: meter ? isl.y + card.y + reveal.y + hold.y + media.y + media.item.y + meter.y : 0
         WlrLayershell.namespace: "rice-island-player-beat"
     }
 
@@ -833,8 +843,8 @@ Item {
         anchors { left: true; top: isl.down; bottom: !isl.down }
         readonly property point mark: {
             if (!visible || !notice.item) return Qt.point(0, 0)
-            const x = isl.bar.gap + isl.x + card.x + hold.x + notice.x + notice.item.x + 74
-            const y = isl.y + card.y + hold.y + notice.y + notice.item.y + notice.item.height - 22
+            const x = isl.bar.gap + isl.x + card.x + reveal.x + hold.x + notice.x + notice.item.x + 74
+            const y = isl.y + card.y + reveal.y + hold.y + notice.y + notice.item.y + notice.item.height - 22
             return Qt.point(Math.round(x), Math.round(isl.bar.gap + (isl.down ? y : isl.bh - y - implicitHeight)))
         }
         margins { left: noteMeter.mark.x; top: isl.down ? noteMeter.mark.y : 0; bottom: isl.down ? 0 : noteMeter.mark.y }

@@ -60,30 +60,32 @@ def player_streams(streams, owner, desktop_entry=""):
 
 class Meter:
     def __init__(self):
-        self.low = self.mid = 0.0
+        self.low = self.mid = self.high = 0.0
         self.levels = [0.0] * 4
         self.loudness = 0.0
         self.bars = SILENT
         self.updated = float("-inf")
 
     def frame(self, samples, now):
-        bass = middle = treble = total = 0.0
-        low, mid = self.low, self.mid
+        bass = mids = presence = treble = total = 0.0
+        low, mid, high = self.low, self.mid, self.high
         for sample in samples:
-            low += 0.06 * (sample - low)
-            mid += 0.27 * (sample - mid)
+            low += 0.055 * (sample - low)
+            mid += 0.30 * (sample - mid)
+            high += 0.68 * (sample - high)
             total += sample * sample
             bass += low * low
-            middle += (mid - low) ** 2
-            treble += (sample - mid) ** 2
-        self.low, self.mid = low, mid
+            mids += (mid - low) ** 2
+            presence += (high - mid) ** 2
+            treble += (sample - high) ** 2
+        self.low, self.mid, self.high = low, mid, high
         self.loudness = total / len(samples)
         self.updated = now
-        meters = (bass, bass * 0.35 + middle, middle * 0.35 + treble, middle * 0.7 + treble * 0.6)
-        for i, power in enumerate(meters):
-            rms = math.sqrt(power / len(samples)) / 32768
-            value = min(1.0, math.sqrt(max(0.0, rms - 0.002) * 4))
-            self.levels[i] = max(value, self.levels[i] * 0.83)
+        # Relative band energy is invariant to a uniform app gain. Keep absolute
+        # energy for choosing the loudest stream and for gating actual silence.
+        for i, (power, gain) in enumerate(zip((bass, mids, presence, treble), (0.95, 1.4, 1.7, 1.8))):
+            value = min(1.0, (power / total) ** 0.40 * gain) if self.loudness >= 64 else 0
+            self.levels[i] = max(value, self.levels[i] * 0.80)
         self.bars = tuple(round(v * 10) for v in self.levels)
         return self.bars
 

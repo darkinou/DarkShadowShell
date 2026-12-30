@@ -18,7 +18,7 @@ QtObject {
 
     property real sample: 0
     property double nextFrame: 0
-    readonly property real frameInterval: 1000 / 90
+    property real frameInterval: 1000 / 90
 
     function start() {
         clock.stop()

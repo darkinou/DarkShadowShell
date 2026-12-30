@@ -40,6 +40,10 @@ assert levels == (0, 0, 0, 0), levels
 quiet, loud = module.Meter(), module.Meter()
 quiet.frame([sample // 4 for sample in bass], 2)
 loud.frame(bass, 2)
+assert quiet.bars == loud.bars, (quiet.bars, loud.bars)
+mixed = [a + round(4500 * math.sin(2 * math.pi * 1600 * i / module.RATE)) for i, a in enumerate(bass)]
+mixed_bars = module.Meter().frame(mixed, 2)
+assert len(set(mixed_bars)) >= 3 and mixed_bars != loud.bars, mixed_bars
 assert module.loudest([quiet, loud], 2) == loud.bars
 assert module.loudest([loud, quiet], 2) == loud.bars
 assert module.loudest([quiet, loud], 2.2) == module.SILENT

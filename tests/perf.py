@@ -52,7 +52,7 @@ ok("playerBeat: waveVisible" in island and 'big && cardMode === "media" && card.
    and 'idleBeat: waveVisible && !bar.extra && faceNow === "idle"\n' in island,
    "both playback meters share sampled levels and draw on their own small surfaces")
 ok('(pinned || hoverOpen) && !ghost' in island and 'isl.hovering && !isl.bar.cardOpen' in island
-   and 'revealRounding: isl.cardMode === "media" ? 1 - P.smooth(card.t) : 0' in island,
+   and '1 - P.smooth(card.t)' in island and 'card.height - jt.revealInset' in island,
    "the player can reveal when idle, with rounded corners throughout the transition")
 ok("running: mc.running && mc.open && mc.loading" in read("MusicCardWidget.qml"),
    "the desktop lyric spinner only runs while the lyrics are open")
@@ -130,8 +130,7 @@ ok("NiriBlur { win: win; items: [card] }" in dm, "niri blurs behind the desktop 
 for f, need in [
     ("ClockWidget.qml", "running: ck.secs && ck.visible && !Look.covered"),
     ("Bar.qml", "running: bc.seconds === true && bar.visible && !Look.covered && !Look.locked"),
-    ("Snowfall.qml", "sf.visible && !Fest.calm && !Look.covered"),
-    ("Sky.qml", "width > 0 && !Look.covered"),
+    ("DeskMenu.qml", "running: desktop.clearOutput"),
     ("AtomMark.qml", "!Look.covered && !Look.calm"),
     ("shell.qml", 'Binding { target: Look; property: "locked"; value: root.locked }'),
 ]:
